@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-xl-10 col-lg-11">
+        <div class="card border-0 shadow-lg overflow-hidden" style="border-radius: 20px; background: #ffffff;">
+            <div class="row g-0">
+                <div class="col-md-5 p-4 p-lg-5 text-white d-flex flex-column justify-content-between" 
+                     style="background: linear-gradient(160deg, #0b192c 0%, #1e3e62 100%);">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="bg-primary text-white rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 40px; height: 40px;">
+                                    <i class="bi bi-shop-window fs-5"></i>
+                                </div>
+                                <div>
+                                    <h6 class="mb-0 fw-bold">Acme Corp India</h6>
+                                    <small class="text-white-50" style="font-size: 0.72rem;">Merchant ID: MID_892348</small>
+                                </div>
+                            </div>
+                            <span class="badge bg-warning text-dark fw-bold px-2 py-1" style="font-size: 0.65rem;">DOMESTIC ROUTER</span>
+                        </div>
+
+                        <div class="p-3 rounded-4 mb-3" style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);">
+                            <small class="text-uppercase text-white-50 fw-semibold" style="font-size: 0.7rem;">Amount Due</small>
+                            <div class="d-flex align-items-baseline gap-1 mt-1">
+                                <span class="fs-4 text-white-50">₹</span>
+                                <span class="display-6 fw-bold text-white" id="displayAmount">4,500.00</span>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-4 mb-4 border" style="background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.3) !important;">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="text-white-50 small fw-bold text-uppercase" style="font-size: 0.68rem;">Customer Balance</span>
+                                <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" style="font-size: 0.7rem;" onclick="checkBalanceModal()">
+                                    <i class="bi bi-wallet2 me-1"></i> Set Balance
+                                </button>
+                            </div>
+                            <div class="fs-4 fw-bold text-success" id="sidebarBalance">₹{{ "{:,.2f}".format(balance) }}</div>
+                        </div>
+
+                        <div class="space-y-2 mb-4" style="font-size: 0.82rem;">
+                            <div class="d-flex justify-content-between text-white-50 py-1 border-bottom border-secondary">
+                                <span>Sender Node</span><span class="text-white fw-bold font-monospace">S (Customer)</span>
+                            </div>
+                            <div class="d-flex justify-content-between text-white-50 py-1 border-bottom border-secondary">
+                                <span>Aggregator Hub</span><span class="text-warning fw-bold font-monospace">P (Razorpay Hub)</span>
+                            </div>
+                            <div class="d-flex justify-content-between text-white-50 py-1 border-bottom border-secondary">
+                                <span>Clearing Switch</span><span class="text-info fw-bold font-monospace" id="sidebarSwitchLabel">NPCI UPI Switch</span>
+                            </div>
+                            <div class="d-flex justify-content-between text-white-50 py-1 border-bottom border-secondary">
+                                <span>Receiver Node</span><span class="text-white fw-bold font-monospace">R (Merchant)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-top border-secondary" style="font-size: 0.75rem;">
+                        <small class="text-white-50 d-block" id="sidebarTransitLabel">Mandatory Transit: S ➔ P ➔ Issuer ➔ NPCI UPI ➔ Acquirer ➔ R</small>
+                    </div>
+                </div>
+
+                <div class="col-md-7 p-4 p-lg-5 bg-white">
+                    <form action="/process_payment" method="POST" id="checkoutForm">
+                        <input type="hidden" name="corridor" value="DOMESTIC">
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Transfer Amount (₹ INR)</label>
+                            <div class="input-group input-group-lg border rounded-3 overflow-hidden shadow-sm">
+                                <span class="input-group-text bg-light border-0 fw-bold px-3">₹</span>
+                                <input type="number" name="amount" id="amountInput" class="form-control border-0 fw-bold fs-4" value="4500" min="1" step="any" required>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-bold text-uppercase" style="font-size: 0.72rem;">Domestic Payment Rail</label>
+                            <div class="row g-2">
+                                <div class="col-4">
+                                    <input type="radio" class="btn-check" name="payment_mode" id="mode_upi" value="UPI" checked onchange="toggleFields('UPI')">
+                                    <label class="btn btn-outline-light text-dark border p-2 w-100 text-center rounded-3 option-tile" for="mode_upi">
+                                        <i class="bi bi-qr-code text-success fs-5 d-block mb-1"></i>
+                                        <span class="fw-bold d-block" style="font-size: 0.8rem;">UPI</span>
+                                    </label>
+                                </div>
+                                <div class="col-4">
+                                    <input type="radio" class="btn-check" name="payment_mode" id="mode_card" value="Card" onchange="toggleFields('Card')">
+                                    <label class="btn btn-outline-light text-dark border p-2 w-100 text-center rounded-3 option-tile" for="mode_card">
+                                        <i class="bi bi-credit-card text-primary fs-5 d-block mb-1"></i>
+                                        <span class="fw-bold d-block" style="font-size: 0.8rem;">Debit Card</span>
+                                    </label>
+                                </div>
+                                <div class="col-4">
+                                    <input type="radio" class="btn-check" name="payment_mode" id="mode_net" value="Netbanking" onchange="toggleFields('Netbanking')">
+                                    <label class="btn btn-outline-light text-dark border p-2 w-100 text-center rounded-3 option-tile" for="mode_net">
+                                        <i class="bi bi-bank2 text-info fs-5 d-block mb-1"></i>
+                                        <span class="fw-bold d-block" style="font-size: 0.8rem;">NetBanking</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="fields_upi" class="p-3 bg-light rounded-3 mb-3 border">
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label text-dark fw-bold small mb-1">Sender's UPI ID</label>
+                                    <input type="text" name="upi_id" class="form-control form-control-sm" value="vishwa@kotak">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label text-dark fw-bold small mb-1">Receiver's UPI ID</label>
+                                    <input type="text" name="receiver_upi_id" class="form-control form-control-sm" value="acmecorp@pnb">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="fields_card" class="p-3 bg-light rounded-3 mb-3 border d-none">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="form-label text-dark fw-bold small mb-0">Domestic RuPay Debit Card</label>
+                                <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.65rem;">RuPay Card Rail</span>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-6"><input type="text" name="card_number" class="form-control form-control-sm font-monospace" value="6070982311204912" maxlength="16"></div>
+                                <div class="col-3"><input type="text" name="card_expiry" class="form-control form-control-sm" value="12/28"></div>
+                                <div class="col-3"><input type="password" name="card_cvv" class="form-control form-control-sm" value="123" maxlength="3"></div>
+                            </div>
+                        </div>
+
+                        <div id="fields_netbanking" class="p-3 bg-light rounded-3 mb-3 border d-none">
+                            <div class="row g-2">
+                                <div class="col-4"><label class="form-label small fw-bold mb-1">Customer ID</label><input type="text" name="netbanking_id" class="form-control form-control-sm" value="KOTAK892301"></div>
+                                <div class="col-5"><label class="form-label small fw-bold mb-1">Escrow A/C</label><input type="text" name="receiver_account" class="form-control form-control-sm" value="0928102938120"></div>
+                                <div class="col-3"><label class="form-label small fw-bold mb-1">IFSC</label><input type="text" name="receiver_ifsc" class="form-control form-control-sm" value="PUNB0123400"></div>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Sender's Bank</label>
+                                <select name="bank" class="form-select form-select-sm" required>
+                                    <option value="Kotak_Bank" selected>Kotak Mahindra Bank</option>
+                                    <option value="SBI_Bank">State Bank of India</option>
+                                    <option value="HDFC_Bank">HDFC Bank</option>
+                                    <option value="ICICI_Bank">ICICI Bank</option>
+                                    <option value="Axis_Bank">Axis Bank</option>
+                                    <option value="PNB_Bank">Punjab National Bank</option>
+                                    <option value="Bank_of_Baroda">Bank of Baroda</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Receiver's Bank</label>
+                                <select name="beneficiary_bank" class="form-select form-select-sm" required>
+                                    <option value="PNB_Bank" selected>Punjab National Bank</option>
+                                    <option value="Bank_of_Baroda">Bank of Baroda</option>
+                                    <option value="HDFC_Bank">HDFC Bank</option>
+                                    <option value="ICICI_Bank">ICICI Bank</option>
+                                    <option value="Axis_Bank">Axis Bank</option>
+                                    <option value="SBI_Bank">State Bank of India</option>
+                                    <option value="Kotak_Bank">Kotak Mahindra Bank</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Optimization Objective & Configurable Weights -->
+                        <div class="p-3 bg-light rounded-3 border mb-3">
+                            <div class="row g-2 align-items-center mb-2">
+                                <div class="col-md-6">
+                                    <label class="form-label text-dark fw-bold small mb-1">Optimization Objective</label>
+                                    <select name="objective" class="form-select form-select-sm">
+                                        <option value="balanced" selected>Balanced Optimization (Weighted)</option>
+                                        <option value="tariff">Minimum Tariff (₹)</option>
+                                        <option value="latency">Minimum Latency (ms)</option>
+                                        <option value="hops">Minimum Hops</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                        Weighted Score: <code>0.45×Tariff + 0.40×Latency + 0.15×Hops</code>
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-4">
+                                    <label class="form-label small text-muted mb-0">Tariff Weight</label>
+                                    <input type="number" name="weight_tariff" class="form-control form-control-sm" value="0.45" step="0.05" min="0" max="1">
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small text-muted mb-0">Latency Weight</label>
+                                    <input type="number" name="weight_latency" class="form-control form-control-sm" value="0.40" step="0.05" min="0" max="1">
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label small text-muted mb-0">Hops Weight</label>
+                                    <input type="number" name="weight_hops" class="form-control form-control-sm" value="0.15" step="0.05" min="0" max="1">
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 py-3 fw-bold shadow-sm d-flex justify-content-between align-items-center px-4 rounded-3" 
+                                style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); border: none;">
+                            <span><i class="bi bi-lock-fill me-2"></i>Run All Algorithms &amp; Route</span>
+                            <span class="badge bg-white text-dark py-2 px-3 fw-bold fs-6" id="btnAmountBadge">₹4,500</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="balanceModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="p-3 text-white d-flex justify-content-between align-items-center" style="background: #0f172a;">
+                <h6 class="modal-title fw-bold mb-0">Set Customer Balance</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="p-4 text-center bg-white">
+                <div class="display-6 fw-bold text-dark my-2" id="modalBalanceDisplay">₹{{ "{:,.2f}".format(balance) }}</div>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button type="button" class="btn btn-outline-danger btn-sm flex-grow-1" onclick="setDemoBalance(20.0)">₹20</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1" onclick="setDemoBalance(50000.0)">₹50,000</button>
+                    <button type="button" class="btn btn-outline-success btn-sm flex-grow-1" onclick="setDemoBalance(20000000.0)">₹2 Cr</button>
+                </div>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text">₹</span>
+                    <input type="number" id="customBalInput" class="form-control" value="50000">
+                    <button class="btn btn-dark" type="button" onclick="applyCustomBalance()">Update</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const amountInput = document.getElementById('amountInput');
+amountInput.addEventListener('input', function() {
+    const val = parseFloat(this.value) || 0;
+    document.getElementById('displayAmount').innerText = val.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    document.getElementById('btnAmountBadge').innerText = '₹' + Math.round(val).toLocaleString('en-IN');
+});
+function toggleFields(mode) {
+    document.getElementById('fields_upi').classList.add('d-none');
+    document.getElementById('fields_card').classList.add('d-none');
+    document.getElementById('fields_netbanking').classList.add('d-none');
+    const switchLabel = document.getElementById('sidebarSwitchLabel');
+    const transitLabel = document.getElementById('sidebarTransitLabel');
+    if (mode === 'UPI') {
+        document.getElementById('fields_upi').classList.remove('d-none');
+        switchLabel.innerText = 'NPCI UPI Switch';
+        transitLabel.innerText = 'Mandatory Transit: S ➔ P ➔ Issuer ➔ NPCI UPI ➔ Acquirer ➔ R';
+    } else if (mode === 'Card') {
+        document.getElementById('fields_card').classList.remove('d-none');
+        switchLabel.innerText = 'RuPay Card Switch';
+        transitLabel.innerText = 'Mandatory Transit: S ➔ P ➔ Issuer ➔ Card Rail ➔ Acquirer ➔ R';
+    } else {
+        document.getElementById('fields_netbanking').classList.remove('d-none');
+        switchLabel.innerText = 'RBI NEFT / CBS Grid';
+        transitLabel.innerText = 'Mandatory Transit: S ➔ P ➔ Issuer ➔ RBI NEFT Grid ➔ Acquirer ➔ R';
+    }
+}
+function checkBalanceModal() {
+    new bootstrap.Modal(document.getElementById('balanceModal')).show();
+}
+function setDemoBalance(amt) {
+    const fd = new FormData();
+    fd.append('new_balance', amt);
+    fd.append('currency', 'INR');
+    fetch('/api/set_balance', { method: 'POST', body: fd }).then(r => r.json()).then(d => {
+        const f = '₹' + Number(d.balance).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        document.getElementById('modalBalanceDisplay').innerText = f;
+        document.getElementById('sidebarBalance').innerText = f;
+    });
+}
+function applyCustomBalance() {
+    setDemoBalance(parseFloat(document.getElementById('customBalInput').value) || 50000);
+}
+</script>
+{% endblock %}
