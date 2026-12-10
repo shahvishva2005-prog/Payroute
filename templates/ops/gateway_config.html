@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="fw-bold mb-1">Payment Gateway Configuration (Admin Secrets &amp; Routing)</h4>
+<p class="text-muted small mb-3">API secrets and webhook secrets are write-only, never returned in full to the browser, and should be backed by environment variables in production.</p>
+
+{% if saved %}<div class="alert alert-success py-2 small">Gateway configuration updated and logged to immutable audit trail.</div>{% endif %}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <form method="POST" action="/api/admin/gateway-config" class="card border-0 shadow-sm p-4 rounded-4">
+            <h6 class="fw-bold mb-3">Update Aggregator Credentials &amp; Mode</h6>
+            <div class="mb-2">
+                <label class="form-label small fw-bold">Payment Aggregator</label>
+                <select name="provider_code" class="form-select form-select-sm">
+                    <option value="RAZORPAY">Razorpay Payment Aggregator</option>
+                    <option value="CASHFREE">Cashfree Payments</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-bold">Environment Mode</label>
+                <select name="environment_mode" class="form-select form-select-sm">
+                    <option value="TEST" selected>TEST / SANDBOX MODE</option>
+                    <option value="PRODUCTION">PRODUCTION MODE (Requires Live KYC &amp; Keys)</option>
+                </select>
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-bold">API Key ID / App ID</label>
+                <input type="text" name="api_key_id" class="form-control form-control-sm" placeholder="rzp_test_xxxxxxxxxxxx">
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-bold">API Secret (Write-Only, Never Displayed After Saving)</label>
+                <input type="password" name="api_secret" class="form-control form-control-sm" placeholder="••••••••••••••••">
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-bold">Webhook Signing Secret (Write-Only)</label>
+                <input type="password" name="webhook_secret" class="form-control form-control-sm" placeholder="••••••••••••••••">
+            </div>
+            <div class="mb-2">
+                <label class="form-label small fw-bold">Merchant Account Reference</label>
+                <input type="text" name="merchant_account_ref" class="form-control form-control-sm" value="acc_RZP_ACME_01">
+            </div>
+            <div class="mb-3 form-check">
+                <input type="checkbox" name="is_primary" value="1" class="form-check-input" id="isPrim" checked>
+                <label class="form-check-label small fw-bold" for="isPrim">Set as Active Primary Payment Aggregator</label>
+            </div>
+            <button class="btn btn-primary btn-sm fw-bold">Save Secure Configuration</button>
+        </form>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm p-3 rounded-4 mb-3">
+            <h6 class="fw-bold mb-2">Active Aggregator Profiles</h6>
+            <table class="table table-sm small mb-0">
+                <thead><tr><th>Provider</th><th>Mode</th><th>Masked Key</th><th>Secret</th><th>Primary</th></tr></thead>
+                <tbody>
+                    {% for c in configs %}
+                    <tr>
+                        <td class="fw-bold">{{ c.provider_code }}</td>
+                        <td><span class="badge bg-warning text-dark">{{ c.environment_mode }}</span></td>
+                        <td class="font-monospace">{{ c.api_key_id_masked }}</td>
+                        <td>{% if c.api_secret_configured %}<span class="badge bg-success">STORED</span>{% else %}<span class="badge bg-secondary">ENV/SANDBOX</span>{% endif %}</td>
+                        <td>{% if c.is_primary %}<span class="badge bg-primary">PRIMARY</span>{% else %}Standby{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card border-0 shadow-sm p-3 rounded-4">
+            <h6 class="fw-bold mb-2">Configuration Change Audit Log</h6>
+            <ul class="list-group list-group-flush small">
+                {% for a in audits %}
+                <li class="list-group-item px-0 d-flex justify-content-between">
+                    <span><b>{{ a.entity_id }}</b> &rarr; {{ a.to_state }} ({{ a.actor }})</span>
+                    <span class="text-muted">{{ a.created_at }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

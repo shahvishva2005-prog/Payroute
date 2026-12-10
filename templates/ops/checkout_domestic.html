@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="alert alert-warning d-flex align-items-center justify-content-between shadow-sm">
+            <div>
+                <i class="bi bi-info-circle-fill me-2"></i>
+                <strong>Sandbox / Simulation Mode Active:</strong> Live aggregator API keys are not set in environment variables. Transactions execute through the provider adapter in clearly labeled test mode.
+            </div>
+            <span class="badge bg-dark">Provider: {{ active_config.provider_code if active_config else 'RAZORPAY' }}</span>
+        </div>
+
+        <div class="card border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="row g-0">
+                <div class="col-md-7 p-4 bg-white">
+                    <h5 class="fw-bold mb-3">Domestic Payment Initiation (UPI &amp; Net Banking)</h5>
+                    <form id="paCheckoutForm" onsubmit="submitPayment(event)">
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Customer Name</label>
+                                <input type="text" id="custName" class="form-control form-control-sm" value="Vishva Shah" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Customer ID</label>
+                                <input type="text" id="custId" class="form-control form-control-sm" value="CUST_2005" required>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Email</label>
+                                <input type="email" id="custEmail" class="form-control form-control-sm" value="vishva@example.in" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Mobile Number</label>
+                                <input type="text" id="custMobile" class="form-control form-control-sm" value="+91-9876543210" required>
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Merchant Order ID</label>
+                                <input type="text" id="orderId" class="form-control form-control-sm font-monospace" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Amount (INR ₹)</label>
+                                <input type="number" id="amountInr" class="form-control form-control-sm fw-bold" value="2500" min="1" step="0.01" oninput="updateSummary()" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">Order Description</label>
+                            <input type="text" id="orderDesc" class="form-control form-control-sm" value="Domestic Enterprise Invoice Settlement">
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Payment Aggregator</label>
+                                <select id="providerCode" class="form-select form-select-sm">
+                                    <option value="RAZORPAY" selected>Razorpay (Domestic PA)</option>
+                                    <option value="CASHFREE">Cashfree Payments (Domestic PA)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">Sandbox Outcome Simulation</label>
+                                <select id="simOutcome" class="form-select form-select-sm">
+                                    <option value="CAPTURED" selected>Simulate Authorized &amp; Captured</option>
+                                    <option value="PENDING">Simulate Pending (Awaiting Bank/UPI)</option>
+                                    <option value="FAILED">Simulate Bank/PIN Failure</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label class="form-label small fw-bold">Select Payment Method</label>
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <input type="radio" class="btn-check" name="pm" id="pmIntent" value="UPI_INTENT" checked onchange="toggleMethod()">
+                                <label class="btn btn-outline-success w-100 btn-sm py-2 fw-bold" for="pmIntent"><i class="bi bi-phone me-1"></i>UPI Intent</label>
+                            </div>
+                            <div class="col-4">
+                                <input type="radio" class="btn-check" name="pm" id="pmQr" value="UPI_QR" onchange="toggleMethod()">
+                                <label class="btn btn-outline-success w-100 btn-sm py-2 fw-bold" for="pmQr"><i class="bi bi-qr-code me-1"></i>UPI Dynamic QR</label>
+                            </div>
+                            <div class="col-4">
+                                <input type="radio" class="btn-check" name="pm" id="pmNb" value="NETBANKING" onchange="toggleMethod()">
+                                <label class="btn btn-outline-primary w-100 btn-sm py-2 fw-bold" for="pmNb"><i class="bi bi-bank me-1"></i>Net Banking</label>
+                            </div>
+                        </div>
+
+                        <div id="nbBankGroup" class="mb-3 d-none">
+                            <label class="form-label small fw-bold">Select Supported Indian Bank (Redirect Flow)</label>
+                            <select id="bankCode" class="form-select form-select-sm">
+                                {% for b in banks %}
+                                <option value="{{ b.code }}">{{ b.name }} ({{ b.code }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <button type="submit" id="payBtn" class="btn btn-success w-100 py-2 fw-bold">
+                            <i class="bi bi-shield-lock-fill me-1"></i> Initiate Domestic Payment
+                        </button>
+                    </form>
+                </div>
+
+                <div class="col-md-5 p-4 bg-light border-start d-flex flex-column justify-content-between">
+                    <div>
+                        <h6 class="fw-bold text-uppercase text-muted small">Payment Summary</h6>
+                        <div class="p-3 bg-white rounded-3 border mb-3">
+                            <div class="d-flex justify-content-between small mb-1"><span>Base Amount:</span><strong id="sumBase">₹2,500.00</strong></div>
+                            <div class="d-flex justify-content-between small mb-1"><span>PA Processing Fee:</span><span id="sumFee">₹0.00 (Zero UPI MDR)</span></div>
+                            <div class="d-flex justify-content-between small mb-2"><span>GST (18% on Fee):</span><span id="sumTax">₹0.00</span></div>
+                            <div class="d-flex justify-content-between border-top pt-2 fw-bold fs-6"><span>Total Payable:</span><span class="text-success" id="sumTotal">₹2,500.00</span></div>
+                        </div>
+
+                        <div id="resultBox" class="d-none p-3 bg-white rounded-3 border">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge bg-warning text-dark">SANDBOX RESPONSE</span>
+                                <span id="resStatusBadge" class="badge bg-success">CAPTURED</span>
+                            </div>
+                            <div class="small font-monospace mb-2" id="resMeta"></div>
+                            <div id="qrBox" class="text-center my-2 d-none">
+                                <img id="qrImg" alt="Dynamic UPI QR" class="border p-2 rounded bg-white" style="width: 150px; height: 150px;">
+                                <small class="d-block text-muted mt-1">Scan Dynamic UPI QR (NPCI Standard)</small>
+                            </div>
+                            <div id="intentBox" class="d-none my-2">
+                                <small class="text-muted d-block">UPI Intent Deep Link:</small>
+                                <code class="small text-break" id="intentUri"></code>
+                            </div>
+                            <div id="nbRedirectBox" class="d-none my-2">
+                                <small class="text-muted d-block">Bank Redirect URL:</small>
+                                <code class="small text-break" id="nbUrl"></code>
+                            </div>
+                        </div>
+                    </div>
+                    <small class="text-muted" style="font-size: 0.72rem;">Note: UPI PIN &amp; Net Banking passwords are never collected or stored by merchant servers.</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('orderId').value = 'ORD-' + Date.now();
+let currentIdemKey = 'IDEM-' + Date.now();
+
+function selectedMethod() {
+    return document.querySelector('input[name="pm"]:checked').value;
+}
+function toggleMethod() {
+    const m = selectedMethod();
+    document.getElementById('nbBankGroup').classList.toggle('d-none', m !== 'NETBANKING');
+    updateSummary();
+}
+function updateSummary() {
+    const amt = parseFloat(document.getElementById('amountInr').value) || 0;
+    const m = selectedMethod();
+    const fee = m === 'NETBANKING' ? amt * 0.015 : 0;
+    const tax = fee * 0.18;
+    document.getElementById('sumBase').innerText = '₹' + amt.toFixed(2);
+    document.getElementById('sumFee').innerText = m === 'NETBANKING' ? '₹' + fee.toFixed(2) + ' (1.5%)' : '₹0.00 (Zero UPI MDR)';
+    document.getElementById('sumTax').innerText = '₹' + tax.toFixed(2);
+    document.getElementById('sumTotal').innerText = '₹' + (amt + fee + tax).toFixed(2);
+}
+
+async function submitPayment(e) {
+    e.preventDefault();
+    const btn = document.getElementById('payBtn');
+    btn.disabled = true;
+    const payload = {
+        customer_name: document.getElementById('custName').value,
+        customer_id: document.getElementById('custId').value,
+        email: document.getElementById('custEmail').value,
+        mobile: document.getElementById('custMobile').value,
+        order_id: document.getElementById('orderId').value,
+        amount_inr: parseFloat(document.getElementById('amountInr').value),
+        description: document.getElementById('orderDesc').value,
+        provider_code: document.getElementById('providerCode').value,
+        payment_method: selectedMethod(),
+        bank_code: document.getElementById('bankCode').value,
+        simulated_outcome: document.getElementById('simOutcome').value
+    };
+    const res = await fetch('/api/payments/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': currentIdemKey },
+        body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    btn.disabled = false;
+    document.getElementById('resultBox').classList.remove('d-none');
+
+    if (data.status !== 'SUCCESS') {
+        document.getElementById('resStatusBadge').className = 'badge bg-danger';
+        document.getElementById('resStatusBadge').innerText = 'ERROR';
+        document.getElementById('resMeta').innerText = data.message;
+        return;
+    }
+
+    const st = data.payment_status;
+    document.getElementById('resStatusBadge').className = st === 'CAPTURED' ? 'badge bg-success' : (st === 'FAILED' ? 'badge bg-danger' : 'badge bg-warning text-dark');
+    document.getElementById('resStatusBadge').innerText = st;
+    document.getElementById('resMeta').innerHTML = `Payment ID: <b>${data.payment_id}</b><br>Gateway Ref: ${data.gateway_payment_id}<br>UPI RRN: ${data.upi_rrn || 'N/A'}`;
+
+    document.getElementById('qrBox').classList.toggle('d-none', !data.upi_qr_payload);
+    if (data.upi_qr_payload) {
+        document.getElementById('qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' + encodeURIComponent(data.upi_qr_payload);
+    }
+    document.getElementById('intentBox').classList.toggle('d-none', !data.upi_intent_uri);
+    if (data.upi_intent_uri) document.getElementById('intentUri').innerText = data.upi_intent_uri;
+
+    document.getElementById('nbRedirectBox').classList.toggle('d-none', !data.redirect_url);
+    if (data.redirect_url) document.getElementById('nbUrl').innerText = data.redirect_url;
+
+    document.getElementById('orderId').value = 'ORD-' + Date.now();
+    currentIdemKey = 'IDEM-' + Date.now();
+}
+</script>
+{% endblock %}

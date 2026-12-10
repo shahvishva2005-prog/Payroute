@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="fw-bold mb-3">Domestic Net Banking Management</h4>
+
+<div class="card border-0 shadow-sm p-3 rounded-4 mb-4">
+    <h6 class="fw-bold mb-2">Bank-Wise Performance &amp; Failure Analytics</h6>
+    <div class="table-responsive small">
+        <table class="table table-bordered align-middle mb-0">
+            <thead class="table-light"><tr><th>Bank Name</th><th>Total Txns</th><th>Captured</th><th>Failed</th><th>Volume (₹)</th></tr></thead>
+            <tbody>
+                {% for b in bank_summary %}
+                <tr>
+                    <td class="fw-bold">{{ b.bank_name }}</td>
+                    <td>{{ b.total_txns }}</td>
+                    <td class="text-success fw-bold">{{ b.ok_txns }}</td>
+                    <td class="text-danger fw-bold">{{ b.fail_txns }}</td>
+                    <td class="fw-bold">₹{{ "{:,.2f}".format(b.vol_inr) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm p-3 rounded-4">
+    <h6 class="fw-bold mb-2">Net Banking Transaction Ledger</h6>
+    <div class="table-responsive small">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Bank Name</th><th>Txn ID</th><th>Order ID</th><th>Customer</th><th>Amount</th><th>Initiated</th><th>Bank Auth Status</th><th>Bank Response</th><th>Status</th><th>Gateway Ref</th></tr>
+            </thead>
+            <tbody>
+                {% for t in txns %}
+                <tr>
+                    <td class="fw-bold">{{ t.bank_name or 'Domestic Bank' }}</td>
+                    <td class="font-monospace">{{ t.id }}</td>
+                    <td>{{ t.merchant_order_id }}</td>
+                    <td>{{ t.customer_name }}</td>
+                    <td class="fw-bold">₹{{ "{:,.2f}".format(t.amount_paise / 100.0) }}</td>
+                    <td>{{ t.initiated_at or t.created_at }}</td>
+                    <td>{{ t.bank_auth_status or '—' }}</td>
+                    <td class="font-monospace">{{ t.bank_response_code or '—' }}</td>
+                    <td><span class="badge {% if t.status=='CAPTURED' %}bg-success{% elif t.status=='FAILED' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ t.status }}</span></td>
+                    <td class="font-monospace">{{ t.gateway_payment_id or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Settlement &amp; 4-Way Reconciliation Engine</h4>
+        <small class="text-muted">Compares Internal Payments vs. Gateway Reports vs. Settlement Batches vs. Bank UTR Credits</small>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/api/reports/reconciliation?format=csv" class="btn btn-sm btn-outline-success">Download Recon CSV</a>
+        <button class="btn btn-sm btn-primary fw-bold" onclick="runRecon()">Run Reconciliation Now</button>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm p-3 rounded-4 mb-4">
+    <h6 class="fw-bold mb-2">Gateway Settlement Batches</h6>
+    <div class="table-responsive small">
+        <table class="table table-bordered align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Settlement ID</th><th>Gateway</th><th>Date</th><th>Gross</th><th>Refunds</th><th>Fees</th><th>Taxes</th><th>Adj.</th><th>Net Settlement</th><th>Actual Bank Credit</th><th>Status</th><th>Bank UTR</th></tr>
+            </thead>
+            <tbody>
+                {% for s in settlements %}
+                <tr>
+                    <td class="font-monospace fw-bold">{{ s.id }}</td>
+                    <td>{{ s.provider_code }}</td>
+                    <td>{{ s.settlement_date }}</td>
+                    <td>₹{{ "{:,.2f}".format(s.gross_paise/100.0) }}</td>
+                    <td class="text-danger">-₹{{ "{:,.2f}".format(s.refund_paise/100.0) }}</td>
+                    <td>₹{{ "{:,.2f}".format(s.fee_paise/100.0) }}</td>
+                    <td>₹{{ "{:,.2f}".format(s.tax_paise/100.0) }}</td>
+                    <td>₹{{ "{:,.2f}".format(s.adjustment_paise/100.0) }}</td>
+                    <td class="fw-bold text-success">₹{{ "{:,.2f}".format(s.net_paise/100.0) }}</td>
+                    <td class="fw-bold">₹{{ "{:,.2f}".format(s.actual_bank_credit_paise/100.0) }}</td>
+                    <td><span class="badge bg-success">{{ s.status }}</span></td>
+                    <td class="font-monospace">{{ s.utr_number or 'PENDING' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm p-3 rounded-4">
+    <h6 class="fw-bold mb-2">Latest Reconciliation Line-Item Findings {% if runs %}({{ runs[0].id }} — Matched: {{ runs[0].matched_count }}, Discrepancies: {{ runs[0].discrepancy_count }}){% endif %}</h6>
+    <div class="table-responsive small">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Payment ID</th><th>Order ID</th><th>Internal</th><th>Gateway</th><th>Settled</th><th>Bank Credit</th><th>Match Status</th><th>Discrepancy</th><th>Notes</th></tr></thead>
+            <tbody>
+                {% for r in records %}
+                <tr>
+                    <td class="font-monospace">{{ r.payment_id }}</td>
+                    <td>{{ r.order_id }}</td>
+                    <td>₹{{ "{:,.2f}".format(r.internal_amount_paise/100.0) }}</td>
+                    <td>₹{{ "{:,.2f}".format(r.gateway_amount_paise/100.0) }}</td>
+                    <td>₹{{ "{:,.2f}".format(r.settled_amount_paise/100.0) }}</td>
+                    <td>₹{{ "{:,.2f}".format(r.bank_credit_paise/100.0) }}</td>
+                    <td><span class="badge {% if 'MATCHED' in r.match_status %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ r.match_status }}</span></td>
+                    <td class="text-danger fw-bold">{{ r.discrepancy_type or 'NONE' }}</td>
+                    <td>{{ r.notes }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="9" class="text-center text-muted py-3">Click "Run Reconciliation Now" to audit all payments against settlement batches.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+async function runRecon() {
+    await fetch('/api/reconciliation/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider_code: 'ALL' }) });
+    location.reload();
+}
+</script>
+{% endblock %}

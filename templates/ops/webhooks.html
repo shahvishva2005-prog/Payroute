@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Webhook &amp; Payment Events Monitor</h4>
+        <small class="text-muted">HMAC signature verification, event deduplication, idempotent state transitions &amp; dead-letter queue</small>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-danger" onclick="testWebhook(false)">Test Invalid Signature (401)</button>
+        <button class="btn btn-sm btn-primary" onclick="testWebhook(true)">Simulate Signed Webhook</button>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm p-3 rounded-4">
+    <div class="table-responsive small">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Event ID</th><th>Gateway</th><th>Event Type</th><th>Payment ID</th><th>Received</th><th>Signature</th><th>Status</th><th>Retries</th><th>Error Message</th></tr>
+            </thead>
+            <tbody>
+                {% for e in events %}
+                <tr>
+                    <td class="font-monospace fw-bold">{{ e.event_id }}</td>
+                    <td>{{ e.provider_code }}</td>
+                    <td><code>{{ e.event_type }}</code></td>
+                    <td class="font-monospace">{{ e.payment_id or '—' }}</td>
+                    <td>{{ e.received_at }}</td>
+                    <td>{% if e.signature_valid %}<span class="badge bg-success">VERIFIED</span>{% else %}<span class="badge bg-danger">INVALID</span>{% endif %}</td>
+                    <td><span class="badge {% if e.processing_status=='PROCESSED' %}bg-success{% else %}bg-danger{% endif %}">{{ e.processing_status }}</span></td>
+                    <td>{{ e.retry_count }}</td>
+                    <td class="text-danger">{{ e.error_message or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+async function testWebhook(valid) {
+    const url = valid ? '/api/webhooks/razorpay?simulate=1' : '/api/webhooks/razorpay';
+    await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Razorpay-Signature': 'bad_sig' },
+        body: JSON.stringify({ event_id: 'evt_sim_' + Date.now(), event: 'payment.captured', gateway_payment_id: 'txn_1006' })
+    });
+    location.reload();
+}
+</script>
+{% endblock %}

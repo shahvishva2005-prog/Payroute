@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="fw-bold mb-3">Payment Reports &amp; Regulatory Exports</h4>
+
+<div class="row g-3 mb-4">
+    {% set reports = [
+        ('payments', 'Daily & Monthly Payment Report', 'All domestic orders, fees, taxes, and payment states'),
+        ('upi', 'UPI Performance Report', 'UPI Intent and Dynamic QR transactions with RRNs & PSPs'),
+        ('netbanking', 'Net Banking Report', 'Bank-wise authorization status & response codes'),
+        ('failed', 'Failed Payment Report', 'Declined transactions and failure root-cause codes'),
+        ('refunds', 'Refund Audit Report', 'Full & partial refunds with gateway refund references'),
+        ('settlements', 'Settlement & UTR Report', 'Gross-to-net settlement batches and bank credit UTRs'),
+        ('reconciliation', 'Reconciliation Discrepancy Report', '4-way matching status and unsettled alerts')
+    ] %}
+    {% for key, title, desc in reports %}
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm p-3 rounded-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <h6 class="fw-bold">{{ title }}</h6>
+                <p class="text-muted small">{{ desc }}</p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="/api/reports/{{ key }}?format=csv" class="btn btn-sm btn-outline-dark flex-grow-1"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+                <a href="/api/reports/{{ key }}?format=excel" class="btn btn-sm btn-outline-success flex-grow-1"><i class="bi bi-file-earmark-excel me-1"></i>Excel</a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm p-3 rounded-4">
+            <h6 class="fw-bold">Gateway-Wise Performance</h6>
+            <table class="table table-sm small mb-0">
+                <thead><tr><th>Aggregator</th><th>Total</th><th>Captured</th><th>Volume (₹)</th></tr></thead>
+                <tbody>
+                    {% for g in gw_perf %}
+                    <tr><td class="fw-bold">{{ g.provider_code }}</td><td>{{ g.total }}</td><td class="text-success fw-bold">{{ g.captured }}</td><td>₹{{ "{:,.2f}".format(g.vol_inr) }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card border-0 shadow-sm p-3 rounded-4">
+            <h6 class="fw-bold">Bank / Rail Performance</h6>
+            <table class="table table-sm small mb-0">
+                <thead><tr><th>Bank / Rail</th><th>Total</th><th>Captured</th><th>Volume (₹)</th></tr></thead>
+                <tbody>
+                    {% for b in bank_perf %}
+                    <tr><td class="fw-bold">{{ b.rail_entity }}</td><td>{{ b.total }}</td><td class="text-success fw-bold">{{ b.captured }}</td><td>₹{{ "{:,.2f}".format(b.vol_inr) }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

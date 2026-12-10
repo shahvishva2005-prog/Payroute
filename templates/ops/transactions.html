@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="fw-bold mb-0">Transaction Management</h4>
+    <a href="/api/reports/payments?format=csv" class="btn btn-sm btn-outline-success fw-bold"><i class="bi bi-download me-1"></i>Download CSV</a>
+</div>
+
+<form method="GET" class="card border-0 shadow-sm p-3 rounded-4 mb-3">
+    <div class="row g-2">
+        <div class="col-md-3"><input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Search Txn ID, Order ID, Customer..."></div>
+        <div class="col-md-2">
+            <select name="method" class="form-select form-select-sm">
+                <option value="">All Methods</option>
+                <option value="UPI_INTENT" {% if filters.method=='UPI_INTENT' %}selected{% endif %}>UPI Intent</option>
+                <option value="UPI_QR" {% if filters.method=='UPI_QR' %}selected{% endif %}>UPI Dynamic QR</option>
+                <option value="NETBANKING" {% if filters.method=='NETBANKING' %}selected{% endif %}>Net Banking</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                {% for s in ['CREATED','INITIATED','AUTHORIZED','CAPTURED','FAILED','PENDING','EXPIRED','REFUNDED','PARTIALLY_REFUNDED'] %}
+                <option value="{{ s }}" {% if filters.status==s %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="gateway" class="form-select form-select-sm">
+                <option value="">All Gateways</option>
+                <option value="RAZORPAY" {% if filters.gateway=='RAZORPAY' %}selected{% endif %}>Razorpay</option>
+                <option value="CASHFREE" {% if filters.gateway=='CASHFREE' %}selected{% endif %}>Cashfree</option>
+            </select>
+        </div>
+        <div class="col-md-2"><input type="date" name="date" value="{{ filters.date }}" class="form-control form-control-sm"></div>
+        <div class="col-md-1"><button class="btn btn-sm btn-primary w-100">Filter</button></div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm p-3 rounded-4">
+    <div class="table-responsive small">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Txn ID</th><th>Order ID</th><th>Customer</th><th>Amount</th><th>Method</th><th>Gateway</th><th>Bank / PSP</th><th>Date</th><th>Status</th><th>Gateway Ref</th><th>Settlement</th><th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in txns %}
+                <tr>
+                    <td class="font-monospace fw-bold">{{ t.id }}</td>
+                    <td>{{ t.merchant_order_id }}</td>
+                    <td>{{ t.customer_name }}</td>
+                    <td class="fw-bold">₹{{ "{:,.2f}".format(t.amount_paise / 100.0) }}</td>
+                    <td>{{ t.payment_method_code }}</td>
+                    <td>{{ t.provider_code }}</td>
+                    <td>{{ t.bank_name or t.payer_psp or 'UPI Rail' }}</td>
+                    <td>{{ t.created_at }}</td>
+                    <td><span class="badge {% if t.status in ('CAPTURED','PARTIALLY_REFUNDED') %}bg-success{% elif t.status=='FAILED' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ t.status }}</span></td>
+                    <td class="font-monospace">{{ t.gateway_payment_id or '—' }}</td>
+                    <td>{{ t.settlement_status }}</td>
+                    <td><button class="btn btn-sm btn-outline-dark py-0 px-2" onclick="inspectTxn('{{ t.id }}')">Details</button></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="txnModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header"><h6 class="modal-title fw-bold">Transaction &amp; Immutable Event History</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body small" id="txnModalBody">Loading...</div>
+        </div>
+    </div>
+</div>
+<script>
+async function inspectTxn(id) {
+    const res = await fetch('/api/payments/' + id);
+    const data = await res.json();
+    let html = `<pre class="bg-light p-2 rounded border">${JSON.stringify(data.payment, null, 2)}</pre><h6 class="fw-bold">Event History</h6><ul class="list-group">`;
+    data.events.forEach(e => {
+        html += `<li class="list-group-item d-flex justify-content-between"><span><b>${e.action}</b>: ${e.from_state || '—'} ➔ ${e.to_state} (${e.actor})</span><span class="text-muted">${e.created_at}</span></li>`;
+    });
+    html += '</ul>';
+    document.getElementById('txnModalBody').innerHTML = html;
+    new bootstrap.Modal(document.getElementById('txnModal')).show();
+}
+</script>
+{% endblock %}

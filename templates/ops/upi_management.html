@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="fw-bold mb-1">Domestic UPI Transaction Management</h4>
+<p class="text-muted small mb-3">Supports <strong>UPI Intent</strong> and <strong>UPI Dynamic QR</strong> only (legacy UPI Collect disabled by policy).</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="card border-0 shadow-sm p-3 rounded-4"><small class="text-muted fw-bold">Total UPI Txns</small><h4 class="fw-bold mb-0">{{ stats.total }}</h4></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm p-3 rounded-4"><small class="text-muted fw-bold">UPI Intent</small><h4 class="fw-bold text-primary mb-0">{{ stats.intent }}</h4></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm p-3 rounded-4"><small class="text-muted fw-bold">UPI Dynamic QR</small><h4 class="fw-bold text-info mb-0">{{ stats.qr }}</h4></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm p-3 rounded-4"><small class="text-muted fw-bold">Captured UPI</small><h4 class="fw-bold text-success mb-0">{{ stats.captured }}</h4></div></div>
+</div>
+
+<div class="card border-0 shadow-sm p-3 rounded-4">
+    <div class="table-responsive small">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Txn ID</th><th>Flow Type</th><th>UPI RRN</th><th>UPI Txn ID</th><th>Payer PSP</th><th>Amount</th><th>Status</th><th>Initiated</th><th>Completed</th><th>Failure Reason</th></tr>
+            </thead>
+            <tbody>
+                {% for t in txns %}
+                <tr>
+                    <td class="font-monospace fw-bold">{{ t.id }}</td>
+                    <td><span class="badge bg-success-subtle text-success border">{{ t.upi_flow_type or t.payment_method_code }}</span></td>
+                    <td class="font-monospace">{{ t.upi_rrn or '—' }}</td>
+                    <td class="font-monospace">{{ t.upi_txn_id or '—' }}</td>
+                    <td>{{ t.payer_psp or 'NPCI Participant PSP' }}</td>
+                    <td class="fw-bold">₹{{ "{:,.2f}".format(t.amount_paise / 100.0) }}</td>
+                    <td><span class="badge {% if t.status in ('CAPTURED','PARTIALLY_REFUNDED') %}bg-success{% elif t.status=='FAILED' %}bg-danger{% else %}bg-warning text-dark{% endif %}">{{ t.status }}</span></td>
+                    <td>{{ t.initiated_at or t.created_at }}</td>
+                    <td>{{ t.completed_at or '—' }}</td>
+                    <td class="text-danger">{{ t.failure_reason or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block content %}
+<h4 class="fw-bold mb-3">Refund Management (Full &amp; Partial)</h4>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm p-3 rounded-4">
+            <h6 class="fw-bold mb-3">Initiate Refund via Aggregator API</h6>
+            <form onsubmit="submitRefund(event)">
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Select Captured Transaction</label>
+                    <select id="refPayId" class="form-select form-select-sm" onchange="syncRefundable()" required>
+                        {% for t in refundable %}
+                        <option value="{{ t.id }}" data-max="{{ (t.amount_paise - t.refunded_paise)/100.0 }}">
+                            {{ t.id }} | {{ t.merchant_order_id }} | Refundable: ₹{{ "{:,.2f}".format((t.amount_paise - t.refunded_paise)/100.0) }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">Refund Amount (₹ INR)</label>
+                    <input type="number" id="refAmt" class="form-control form-control-sm" step="0.01" min="1" required>
+                    <small class="text-muted" id="maxHint">Cannot exceed remaining captured balance.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-bold">Refund Reason</label>
+                    <input type="text" id="refReason" class="form-control form-control-sm" value="Order cancelled / partial adjustment" required>
+                </div>
+                <button class="btn btn-danger btn-sm w-100 fw-bold">Confirm &amp; Process Refund</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm p-3 rounded-4">
+            <h6 class="fw-bold mb-2">Refund Audit Trail</h6>
+            <div class="table-responsive small">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light"><tr><th>Refund ID</th><th>Txn ID</th><th>Type</th><th>Amount</th><th>Reason</th><th>Gateway Ref</th><th>Status</th><th>Completed</th></tr></thead>
+                    <tbody>
+                        {% for r in refunds %}
+                        <tr>
+                            <td class="font-monospace fw-bold">{{ r.id }}</td>
+                            <td class="font-monospace">{{ r.payment_id }}</td>
+                            <td>{{ r.refund_type }}</td>
+                            <td class="fw-bold text-danger">₹{{ "{:,.2f}".format(r.amount_paise / 100.0) }}</td>
+                            <td>{{ r.reason }}</td>
+                            <td class="font-monospace">{{ r.gateway_refund_id }}</td>
+                            <td><span class="badge bg-success">{{ r.status }}</span></td>
+                            <td>{{ r.completed_at or r.initiated_at }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+function syncRefundable() {
+    const sel = document.getElementById('refPayId');
+    if (sel.options.length) {
+        const max = sel.options[sel.selectedIndex].getAttribute('data-max');
+        document.getElementById('refAmt').value = max;
+        document.getElementById('refAmt').max = max;
+    }
+}
+syncRefundable();
+
+async function submitRefund(e) {
+    e.preventDefault();
+    const amt = parseFloat(document.getElementById('refAmt').value);
+    if (!confirm(`Confirm refund of ₹${amt.toFixed(2)}? This posts an immutable ledger reversal.`)) return;
+    const res = await fetch('/api/refunds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'REF-' + Date.now() },
+        body: JSON.stringify({
+            payment_id: document.getElementById('refPayId').value,
+            amount_inr: amt,
+            reason: document.getElementById('refReason').value
+        })
+    });
+    const data = await res.json();
+    if (data.status === 'SUCCESS') location.reload();
+    else alert(data.message);
+}
+</script>
+{% endblock %}
