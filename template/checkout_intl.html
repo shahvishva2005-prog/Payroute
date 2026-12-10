@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-xl-10 col-lg-11">
+        <div class="text-center mb-4">
+            <span class="badge bg-primary px-3 py-2 rounded-pill mb-2">
+                <i class="bi bi-globe-americas me-1"></i> STEP 1 OF 4 &bull; GLOBAL CROSS-BORDER CORRIDOR SELECTION
+            </span>
+            <h2 class="fw-bold text-dark">Select Cross-Border Payment Architecture</h2>
+            <p class="text-muted mx-auto col-lg-8">
+                Choose between traditional correspondent banking (Economy) or modern local-collection &amp; payout fintech rails (Express) before configuring your global corridor.
+            </p>
+        </div>
+
+        <div class="row g-4">
+            <!-- Traditional Method – Economy -->
+            <div class="col-md-6">
+                <div class="card h-100 border-2 border-secondary-subtle shadow-sm rounded-4 p-4 d-flex flex-column justify-content-between bg-white">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="badge bg-secondary-subtle text-dark border px-3 py-1 fw-bold">TRADITIONAL METHOD &bull; ECONOMY</span>
+                            <i class="bi bi-bank2 text-secondary fs-2"></i>
+                        </div>
+                        <h4 class="fw-bold text-dark mb-2">Traditional Banking (SWIFT Correspondent)</h4>
+                        <p class="text-muted small mb-3">
+                            Routes cross-border wire transfers across multi-hop correspondent banking relationships using SWIFT messaging.
+                        </p>
+                        <ul class="list-unstyled small text-secondary mb-4">
+                            <li class="mb-2"><i class="bi bi-check2-circle text-primary me-2"></i><strong>Correspondent Banking:</strong> Multi-tier Nostro / Vostro clearing</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-primary me-2"></i><strong>SWIFT-Based Messaging:</strong> MT103 / ISO 20022 wire instructions</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-primary me-2"></i><strong>Multiple Intermediary Banks:</strong> JPMorgan, Citibank, Barclays, Deutsche Bank</li>
+                            <li class="mb-2"><i class="bi bi-clock-history text-warning me-2"></i><strong>Demonstration Profile:</strong> Lower base wire tariff, longer multi-day settlement window (e.g., ~48 hrs illustrative)</li>
+                        </ul>
+                    </div>
+                    <a href="/checkout/international/gateway?method=ECONOMY" class="btn btn-outline-dark fw-bold py-2 w-100">
+                        Select Economy (Traditional SWIFT) <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+
+            <!-- New & Fast Method – Express -->
+            <div class="col-md-6">
+                <div class="card h-100 border-2 border-primary shadow-sm rounded-4 p-4 d-flex flex-column justify-content-between bg-white">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 fw-bold">NEW &amp; FAST METHOD &bull; EXPRESS</span>
+                            <i class="bi bi-lightning-charge-fill text-primary fs-2"></i>
+                        </div>
+                        <h4 class="fw-bold text-dark mb-2">Modern Fintech Payout Networks</h4>
+                        <p class="text-muted small mb-3">
+                            Eliminates cross-border SWIFT hops by pairing local domestic collection with in-country liquidity pools and local payout rails.
+                        </p>
+                        <ul class="list-unstyled small text-secondary mb-4">
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Supported Networks:</strong> Wise, Remitly &amp; Western Union</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Local Collection &amp; Payout:</strong> Domestic rail pull (NEFT/ACH/SEPA) + local payout partner</li>
+                            <li class="mb-2"><i class="bi bi-check2-circle text-success me-2"></i><strong>Provider-Level FX &amp; Compliance:</strong> Automated AML screening &amp; transparent FX conversion</li>
+                            <li class="mb-2"><i class="bi bi-stopwatch text-success me-2"></i><strong>Demonstration Profile:</strong> Fast minute-level settlement (e.g., 4–6 min illustrative)</li>
+                        </ul>
+                    </div>
+                    <a href="/checkout/international/gateway?method=EXPRESS" class="btn btn-primary fw-bold py-2 w-100 shadow-sm">
+                        Select Express (Wise / Remitly / WU) <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

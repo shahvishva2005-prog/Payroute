@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PayRoute &bull; Digital Payment Route Optimizer &amp; PA Ops</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-custom shadow-sm">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand brand-title" href="/">
+                <i class="bi bi-diagram-3-fill text-primary"></i> PayRoute
+                <span class="brand-badge">PA &amp; Routing Ops</span>
+            </a>
+            <button class="navbar-toggler border-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navMenu">
+                <ul class="navbar-nav ms-auto align-items-center gap-2">
+                    <li class="nav-item">
+                        <a class="nav-link nav-link-custom" href="/">
+                            <i class="bi bi-house-door me-1"></i> Architecture
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link nav-link-custom text-info" href="/audit_logs">
+                            <i class="bi bi-database me-1"></i> Graph Ledger
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle fw-bold text-warning" href="#" role="button" data-bs-toggle="dropdown">
+                            <i class="bi bi-grid-1x2-fill me-1"></i> Domestic PA Operations
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end shadow">
+                            <li><a class="dropdown-item" href="/ops/overview"><i class="bi bi-speedometer2 me-2 text-primary"></i>1. Payment Overview Dashboard</a></li>
+                            <li><a class="dropdown-item" href="/ops/checkout"><i class="bi bi-credit-card-2-front me-2 text-success"></i>2. PA Checkout (UPI / NetBanking)</a></li>
+                            <li><a class="dropdown-item" href="/ops/transactions"><i class="bi bi-list-check me-2 text-dark"></i>3. Transaction Management</a></li>
+                            <li><a class="dropdown-item" href="/ops/upi"><i class="bi bi-qr-code-scan me-2 text-success"></i>4. UPI Intent &amp; QR Management</a></li>
+                            <li><a class="dropdown-item" href="/ops/netbanking"><i class="bi bi-bank me-2 text-info"></i>5. Net Banking Management</a></li>
+                            <li><a class="dropdown-item" href="/ops/refunds"><i class="bi bi-arrow-counterclockwise me-2 text-danger"></i>6. Refund Management</a></li>
+                            <li><a class="dropdown-item" href="/ops/webhooks"><i class="bi bi-broadcast me-2 text-warning"></i>7. Webhook &amp; Events Monitor</a></li>
+                            <li><a class="dropdown-item" href="/ops/settlements"><i class="bi bi-safe me-2 text-primary"></i>8. Settlement &amp; Reconciliation</a></li>
+                            <li><a class="dropdown-item" href="/ops/config"><i class="bi bi-gear-fill me-2 text-secondary"></i>9. Gateway Configuration</a></li>
+                            <li><a class="dropdown-item" href="/ops/reports"><i class="bi bi-file-earmark-spreadsheet me-2 text-success"></i>10. Reports &amp; Exports</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="/ops/compliance"><i class="bi bi-shield-check me-2 text-primary"></i>11. RBI &amp; NPCI Compliance</a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item ms-lg-1">
+                        <a class="btn btn-outline-success fw-bold px-3 py-1" style="font-size: 0.82rem;" href="/checkout">
+                            <i class="bi bi-diagram-2 me-1"></i> Graph Router (Domestic)
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="btn btn-primary fw-bold px-3 py-1" style="font-size: 0.82rem;" href="/checkout/international">
+                            <i class="bi bi-globe-americas me-1"></i> Cross-Border Payments
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container-fluid px-4 py-4 flex-grow-1">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="py-3 text-center border-top">
+        <div class="container small text-muted">
+            Digital Payment Route Optimizer &amp; Domestic PA Operations Platform &bull; Razorpay &amp; Cashfree Abstraction
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

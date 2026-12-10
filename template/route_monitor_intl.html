@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm px-4 py-3 bg-white rounded-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <h5 class="fw-bold mb-0 text-dark">CROSS-BORDER MULTI-HOP GRAPH ROUTING MONITOR</h5>
+                        <span class="badge bg-primary px-2 py-1">{{ provider_data.provider_name | upper }}</span>
+                        {% if provider_data.swift_standard %}
+                        <span class="badge bg-dark px-2 py-1">{{ provider_data.swift_standard }} &bull; {{ provider_data.charge_bearer }}</span>
+                        {% endif %}
+                        <span class="badge bg-warning text-dark px-2 py-1">SIMULATED SANDBOX</span>
+                    </div>
+                    <small class="text-muted">
+                        Corridor: {{ src_country.flag }} {{ src_country.name }} ({{ src_currency }}) ➔ {{ dst_country.flag }} {{ dst_country.name }} ({{ dst_currency }}) &bull; {{ provider_data.architecture }}
+                    </small>
+                </div>
+                <div class="d-flex gap-3">
+                    <div class="border rounded-3 px-3 py-2 bg-light text-center">
+                        <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">REMAINING BALANCE</small>
+                        <span class="fw-bold text-success fs-6">{{ wallet_currency }} {{ "{:,.2f}".format(new_balance_wallet) }}</span>
+                    </div>
+                    <div class="border rounded-3 px-3 py-2 bg-light text-center">
+                        <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">ACTIVE TARIFF</small>
+                        <span class="fw-bold text-primary fs-6" id="topTariffBadge">{{ src_currency }} {{ "{:,.2f}".format(provider_data.algorithms.dijkstra.total_tariff_src) }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm bg-white mb-4 rounded-4">
+            <div class="p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+                <span class="badge bg-light text-dark border px-2 py-1 text-wrap text-start" id="livePathBadge" style="font-size: 0.72rem; font-weight: 700;">
+                    LIVE PATH: {{ provider_data.algorithms.dijkstra.path_display }}
+                </span>
+                <div class="d-flex gap-2 align-items-center">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Algorithm Switcher">
+                        <button type="button" class="btn btn-success fw-bold" id="btn_dijkstra" onclick="switchAlgo('dijkstra')">Dijkstra</button>
+                        <button type="button" class="btn btn-outline-primary fw-bold" id="btn_greedy" onclick="switchAlgo('greedy')">Greedy</button>
+                        <button type="button" class="btn btn-outline-secondary fw-bold" id="btn_bfs" onclick="switchAlgo('bfs')">BFS</button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-dark py-1 px-2" onclick="replayAnimation()">
+                        <i class="bi bi-arrow-repeat"></i> Replay Flow
+                    </button>
+                </div>
+            </div>
+
+            <div class="text-center p-3 bg-white">
+                <canvas id="intlGraphCanvas" width="920" height="470" style="width: 100%; max-width: 920px; height: auto;"></canvas>
+            </div>
+        </div>
+
+        <div class="dashboard-card shadow-sm bg-white p-3 rounded-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0">Algorithm Evaluation on {{ provider_data.provider_name }} Graph (Objective: {{ objective | upper }})</h6>
+                <span class="badge bg-info-subtle text-dark border">{{ src_currency }}{% if src_currency != 'INR' %} / INR{% endif %} Scale</span>
+            </div>
+            <div class="table-responsive small">
+                <table class="table table-bordered align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Algorithm</th>
+                            <th>Computed Route Path</th>
+                            <th>Tariff ({{ src_currency }}{% if src_currency != 'INR' %} / INR{% endif %})</th>
+                            <th>Est. Latency</th>
+                            <th>Hops</th>
+                            <th>Exec Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for key in ['dijkstra', 'greedy', 'bfs'] %}
+                        {% set a = provider_data.algorithms[key] %}
+                        <tr id="row_{{ key }}" class="{% if key == 'dijkstra' %}table-success{% endif %}">
+                            <td class="fw-bold">{{ a.algorithm }}</td>
+                            <td class="font-monospace">{{ a.path_display }}</td>
+                            <td class="fw-bold">
+                                {{ src_currency }} {{ "{:,.2f}".format(a.total_tariff_src) }}
+                                {% if src_currency != 'INR' %} (₹{{ a.total_tariff_inr }}){% endif %}
+                            </td>
+                            <td>{{ a.latency_display }}</td>
+                            <td><span class="badge bg-secondary">{{ a.hops }} hops</span></td>
+                            <td>{{ a.exec_time_us }} µs</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card shadow-sm p-4 bg-white rounded-4" style="border: 2px dashed #cbd5e1;">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold mb-0">Clearing Receipt</h5>
+                <span class="badge bg-success">STEP 3 OF 4</span>
+            </div>
+
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Corridor:</span>
+                <span class="fw-bold">{{ src_country.flag }} {{ src_country.name }} ➔ {{ dst_country.flag }} {{ dst_country.name }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Transfer Amount:</span>
+                <strong>{{ src_currency }} {{ "{:,.2f}".format(amount) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Selected Provider:</span>
+                <span class="fw-bold text-primary">{{ provider_data.provider_name }}</span>
+            </div>
+            {% if provider_data.swift_standard %}
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">SWIFT Format / Bearer:</span>
+                <span class="fw-bold">{{ provider_data.swift_standard }} ({{ provider_data.charge_bearer }})</span>
+            </div>
+            {% endif %}
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Selected Algorithm:</span>
+                <span class="badge bg-success" id="recAlgo">{{ provider_data.algorithms.dijkstra.algorithm }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Total Route Tariff:</span>
+                <span class="fw-bold text-danger" id="recTariff">{{ src_currency }} {{ "{:,.2f}".format(provider_data.algorithms.dijkstra.total_tariff_src) }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Est. Settlement Latency:</span>
+                <span class="fw-bold text-info" id="recLatency">{{ provider_data.algorithms.dijkstra.latency_display }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Number of Hops:</span>
+                <span class="fw-bold" id="recHops">{{ provider_data.algorithms.dijkstra.hops }} hops</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Sender Fee Charged:</span>
+                <span class="fw-bold">{{ src_currency }} {{ "{:,.2f}".format(provider_data.sender_fee_src) }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Total Deducted:</span>
+                <span class="fw-bold text-dark" id="recDeducted">{{ src_currency }} {{ "{:,.2f}".format(amount + provider_data.sender_fee_src) }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Indicative FX Rate:</span>
+                <span class="font-monospace">1 {{ src_currency }} = {{ provider_data.fx_rate }} {{ dst_currency }}</span>
+            </div>
+            <div class="p-2 rounded bg-success-subtle border border-success-subtle d-flex justify-content-between small mb-3">
+                <span class="fw-bold text-success">Est. Recipient Amount:</span>
+                <strong class="text-success">{{ dst_currency }} {{ "{:,.2f}".format(provider_data.estimated_recipient_amount) }}</strong>
+            </div>
+
+            <div class="font-monospace bg-light p-2 rounded small border text-success fw-semibold mb-3 text-break" id="recPath" style="font-size: 0.72rem;">
+                {{ provider_data.algorithms.dijkstra.path_display }}
+            </div>
+
+            <div class="d-grid gap-2">
+                <a href="/checkout/international/comparison" class="btn btn-primary btn-sm py-2 fw-bold">
+                    <i class="bi bi-bar-chart-line-fill me-1"></i> Results &amp; Comparison (Step 4)
+                </a>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-dark btn-sm flex-grow-1 py-2 fw-semibold" onclick="downloadReceiptPNG()">
+                        <i class="bi bi-camera me-1"></i> Screenshot (PNG)
+                    </button>
+                    <a href="/checkout/international/gateway" class="btn btn-outline-secondary btn-sm py-2 px-3 fw-semibold">
+                        <i class="bi bi-arrow-left me-1"></i> Gateway
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const graphNodes = {{ provider_data.nodes | tojson | safe }};
+const graphEdges = {{ provider_data.edges | tojson | safe }};
+const algoResults = {{ provider_data.algorithms | tojson | safe }};
+const srcCurr = "{{ src_currency }}";
+const baseAmount = {{ amount }};
+
+let currentAlgoKey = "dijkstra";
+let activePath = algoResults.dijkstra.path;
+let animProgress = 0.0;
+
+function switchAlgo(key) {
+    currentAlgoKey = key;
+    const res = algoResults[key];
+    activePath = res.path;
+    animProgress = 0.0;
+
+    ['dijkstra', 'greedy', 'bfs'].forEach(k => {
+        const btn = document.getElementById('btn_' + k);
+        const row = document.getElementById('row_' + k);
+        if (k === key) {
+            btn.className = 'btn btn-success fw-bold';
+            row.classList.add('table-success');
+        } else {
+            btn.className = 'btn btn-outline-secondary fw-bold';
+            row.classList.remove('table-success');
+        }
+    });
+
+    document.getElementById('livePathBadge').innerText = 'LIVE PATH: ' + res.path_display;
+    document.getElementById('topTariffBadge').innerText = `${srcCurr} ${res.total_tariff_src.toFixed(2)}`;
+    document.getElementById('recAlgo').innerText = res.algorithm;
+    document.getElementById('recTariff').innerText = `${srcCurr} ${res.total_tariff_src.toFixed(2)}`;
+    document.getElementById('recLatency').innerText = res.latency_display;
+    document.getElementById('recHops').innerText = `${res.hops} hops`;
+    document.getElementById('recDeducted').innerText = `${srcCurr} ${(baseAmount + res.total_tariff_src).toFixed(2)}`;
+    document.getElementById('recPath').innerText = res.path_display;
+}
+
+function isPathEdge(u, v) {
+    for (let i = 0; i < activePath.length - 1; i++) {
+        if (activePath[i] === u && activePath[i + 1] === v) return true;
+    }
+    return false;
+}
+
+const canvas = document.getElementById('intlGraphCanvas');
+const ctx = canvas.getContext('2d');
+
+function renderGraph() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    [false, true].forEach(drawActivePass => {
+        graphEdges.forEach(e => {
+            const active = isPathEdge(e.from, e.to);
+            if (active !== drawActivePass) return;
+            const u = graphNodes[e.from], v = graphNodes[e.to];
+            if (!u || !v) return;
+
+            ctx.beginPath();
+            ctx.moveTo(u.x, u.y);
+            ctx.lineTo(v.x, v.y);
+            ctx.strokeStyle = active ? "#10b981" : "#cbd5e1";
+            ctx.lineWidth = active ? 3.8 : 1.5;
+            ctx.stroke();
+
+            const angle = Math.atan2(v.y - u.y, v.x - u.x);
+            const arrowX = v.x - 24 * Math.cos(angle);
+            const arrowY = v.y - 24 * Math.sin(angle);
+            ctx.beginPath();
+            ctx.moveTo(arrowX, arrowY);
+            ctx.lineTo(arrowX - 8 * Math.cos(angle - 0.4), arrowY - 8 * Math.sin(angle - 0.4));
+            ctx.lineTo(arrowX - 8 * Math.cos(angle + 0.4), arrowY - 8 * Math.sin(angle + 0.4));
+            ctx.closePath();
+            ctx.fillStyle = active ? "#10b981" : "#94a3b8";
+            ctx.fill();
+
+            const midX = (u.x + v.x) / 2;
+            const midY = (u.y + v.y) / 2;
+            const pillText = `${srcCurr} ${e.tariff_src.toFixed(1)} • ${e.latency_str}`;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(midX - 38, midY - 9, 76, 18);
+            ctx.strokeStyle = active ? "#10b981" : "#cbd5e1";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(midX - 38, midY - 9, 76, 18);
+
+            ctx.fillStyle = active ? "#047857" : "#475569";
+            ctx.font = "bold 8px monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(pillText, midX, midY);
+        });
+    });
+
+    for (const id in graphNodes) {
+        const n = graphNodes[id];
+        const inPath = activePath.includes(id);
+
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 22, 0, Math.PI * 2);
+        ctx.fillStyle = inPath ? "#ecfdf5" : "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = inPath ? 3.0 : 1.8;
+        ctx.strokeStyle = inPath ? "#10b981" : "#334155";
+        ctx.stroke();
+
+        ctx.fillStyle = inPath ? "#047857" : "#0f172a";
+        ctx.font = "bold 9.5px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(n.code, n.x, n.y);
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 8.5px sans-serif";
+        ctx.fillText(n.label, n.x, n.y + 31);
+
+        ctx.fillStyle = "#64748b";
+        ctx.font = "7.5px sans-serif";
+        ctx.fillText(n.sub, n.x, n.y + 41);
+    }
+
+    if (activePath.length > 1) {
+        animProgress = (animProgress + 0.006) % 1.0;
+        const segs = activePath.length - 1;
+        const idx = Math.floor(animProgress * segs);
+        const t = (animProgress * segs) - idx;
+        const u = graphNodes[activePath[idx]];
+        const v = graphNodes[activePath[idx + 1]];
+        if (u && v) {
+            const px = u.x + (v.x - u.x) * t;
+            const py = u.y + (v.y - u.y) * t;
+            ctx.beginPath();
+            ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+            ctx.fillStyle = "#10b981";
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+}
+
+function replayAnimation() {
+    animProgress = 0.0;
+}
+
+function downloadReceiptPNG() {
+    const res = algoResults[currentAlgoKey];
+    const c = document.createElement('canvas');
+    c.width = 480; c.height = 420;
+    const r = c.getContext('2d');
+    r.fillStyle = "#ffffff"; r.fillRect(0, 0, 480, 420);
+    r.fillStyle = "#0f172a"; r.font = "bold 16px Arial";
+    r.fillText("PayRoute Cross-Border Clearing Receipt", 20, 35);
+    r.font = "12px Arial"; r.fillStyle = "#334155";
+    r.fillText("Corridor: {{ src_country.name }} -> {{ dst_country.name }}", 20, 65);
+    r.fillText("Amount: {{ src_currency }} {{ '{:,.2f}'.format(amount) }} -> {{ dst_currency }} {{ '{:,.2f}'.format(provider_data.estimated_recipient_amount) }}", 20, 90);
+    r.fillText("Provider: {{ provider_data.provider_name }}", 20, 115);
+    r.fillText("Algorithm: " + res.algorithm, 20, 140);
+    r.fillText("Tariff: {{ src_currency }} " + res.total_tariff_src.toFixed(2) + " | Latency: " + res.latency_display + " | Hops: " + res.hops, 20, 165);
+    r.font = "10px monospace"; r.fillStyle = "#047857";
+    r.fillText(res.path_display, 20, 200);
+    const link = document.createElement('a');
+    link.download = "PayRoute_CrossBorder_Receipt.png";
+    link.href = c.toDataURL("image/png");
+    link.click();
+}
+
+window.addEventListener("DOMContentLoaded", () => setInterval(renderGraph, 25));
+</script>
+{% endblock %}
