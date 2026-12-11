@@ -7,8 +7,10 @@
   from = "/static/*"
   to = "/:splat"
   status = 200
+  force = true
 
 [[redirects]]
   from = "/*"
   to = "/.netlify/functions/server/:splat"
   status = 200
+  force = true
