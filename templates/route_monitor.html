@@ -1,167 +1,24 @@
-{% extends "base.html" %}
-{% block content %}
-{% set display_mode = 'RuPay Debit' if mode == 'Card' else ('NetBanking' if mode == 'Netbanking' else mode) %}
-{% set switch_name = 'RuPay Card Switch' if mode == 'Card' else ('RBI NEFT / CBS Grid' if mode == 'Netbanking' else 'NPCI UPI Switch') %}
-{% set transit_switch = 'Card Switch' if mode == 'Card' else ('RBI NEFT Grid' if mode == 'Netbanking' else 'NPCI UPI Switch') %}
-
-<div class="row g-4">
-    {% if status == 'SUCCESS' %}
-    <div class="col-12">
-        <div class="card border-0 shadow-sm px-4 py-3 bg-white rounded-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <div class="d-flex align-items-center gap-2">
-                        <h5 class="fw-bold mb-0 text-dark">MULTI-HOP GRAPH ROUTING MONITOR</h5>
-                        <span class="badge bg-success px-2 py-1">{{ display_mode | upper }} RAIL TARIFFS</span>
-                        <span class="badge bg-primary-subtle text-primary border px-2 py-1">OBJECTIVE: {{ (objective | default('balanced')) | upper }}</span>
-                    </div>
-                    <small class="text-muted">Topology: Planar Diamond Graph &bull; S ➔ P ➔ Payer ➔ {{ transit_switch }} ➔ Escrow ➔ R</small>
-                </div>
-                <div class="d-flex gap-3">
-                    <div class="border rounded-3 px-3 py-2 bg-light text-center">
-                        <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">REMAINING BALANCE</small>
-                        <span class="fw-bold text-success fs-6" id="topBalBadge">₹{{ "{:,.2f}".format(new_balance) }}</span>
-                    </div>
-                    <div class="border rounded-3 px-3 py-2 bg-light text-center">
-                        <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">ACTIVE NETWORK FEE</small>
-                        <span class="fw-bold text-primary fs-6" id="topFeeBadge">₹{{ dijkstra.total_cost }}</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-lg-8">
-        <div class="card border-0 shadow-sm bg-white mb-4 rounded-4">
-            <div class="p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
-                <span class="badge bg-light text-dark border px-2 py-1 text-wrap text-start" id="livePathBadge" style="font-size: 0.72rem; font-weight: 700;">
-                    LIVE PATH: {{ dijkstra.path_display }}
-                </span>
-                <div class="d-flex gap-2 align-items-center">
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Domestic Algorithm Switcher">
-                        <button type="button" class="btn btn-success fw-bold" id="btn_dijkstra" onclick="switchDomAlgo('dijkstra')">Dijkstra</button>
-                        <button type="button" class="btn btn-outline-primary fw-bold" id="btn_greedy" onclick="switchDomAlgo('greedy')">Greedy</button>
-                        <button type="button" class="btn btn-outline-secondary fw-bold" id="btn_bfs" onclick="switchDomAlgo('bfs')">BFS</button>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline-dark py-1 px-2" onclick="replayAnimation()">
-                        <i class="bi bi-arrow-repeat"></i> Replay Flow
-                    </button>
-                </div>
-            </div>
-            <div class="text-center p-3">
-                <canvas id="graphCanvas" width="840" height="500" style="width: 100%; max-width: 840px; height: auto;"></canvas>
-            </div>
-        </div>
-
-        <div class="dashboard-card shadow-sm bg-white p-3 rounded-4 mb-4">
-            <h6 class="fw-bold mb-3">Routing Algorithm Comparison (Evaluated on Same Graph)</h6>
-            <div class="table-responsive small">
-                <table class="table table-bordered align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Algorithm</th>
-                            <th>Computed Route Path</th>
-                            <th>Tariff (₹)</th>
-                            <th>Latency</th>
-                            <th>Hops</th>
-                            <th>Weighted Score</th>
-                            <th>Exec Time &amp; Complexity</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr id="row_dijkstra" class="table-success">
-                            <td class="fw-bold text-success">{{ dijkstra.algorithm }}</td>
-                            <td class="font-monospace text-dark">{{ dijkstra.path_display }}</td>
-                            <td class="fw-bold text-success">₹{{ dijkstra.total_cost }}</td>
-                            <td>{{ dijkstra.total_latency }} ms</td>
-                            <td><span class="badge bg-success">{{ dijkstra.hops }} hops</span></td>
-                            <td class="fw-bold">{{ dijkstra.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ dijkstra.exec_time_us | default(0) }} µs &bull; {{ dijkstra.complexity | default('O((V+E)logV)') }}</td>
-                        </tr>
-                        <tr id="row_greedy">
-                            <td class="fw-bold text-primary">{{ greedy.algorithm }}</td>
-                            <td class="font-monospace text-muted">{{ greedy.path_display }}</td>
-                            <td class="fw-bold text-dark">₹{{ greedy.total_cost }}</td>
-                            <td>{{ greedy.total_latency }} ms</td>
-                            <td><span class="badge bg-secondary">{{ greedy.hops }} hops</span></td>
-                            <td class="fw-bold">{{ greedy.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ greedy.exec_time_us | default(0) }} µs &bull; {{ greedy.complexity | default('O(V·d)') }}</td>
-                        </tr>
-                        <tr id="row_bfs">
-                            <td class="fw-bold text-secondary">{{ bfs.algorithm }}</td>
-                            <td class="font-monospace text-muted">{{ bfs.path_display }}</td>
-                            <td class="fw-bold text-dark">₹{{ bfs.total_cost }}</td>
-                            <td>{{ bfs.total_latency }} ms</td>
-                            <td><span class="badge bg-secondary">{{ bfs.hops }} hops</span></td>
-                            <td class="fw-bold">{{ bfs.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ bfs.exec_time_us | default(0) }} µs &bull; {{ bfs.complexity | default('O(V+E)') }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-lg-4">
-        <div class="card shadow-sm p-4 bg-white rounded-4" style="border: 2px dashed #cbd5e1;">
-            <h5 class="fw-bold text-center mb-3">Clearing Receipt</h5>
-            <div class="d-flex justify-content-between small mb-2"><span>Amount Cleared:</span><strong>₹{{ "{:,.2f}".format(amount) }}</strong></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Payment Rail:</span><span class="badge bg-light text-dark border">{{ display_mode }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Selected Algorithm:</span><span class="badge bg-success" id="recAlgo">{{ dijkstra.algorithm }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Sender (S) Bank:</span><span class="fw-bold">{{ payer_bank }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Clearing Switch:</span><span class="fw-bold text-info">{{ switch_name }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Receiver (R) Bank:</span><span class="fw-bold text-success">{{ escrow_bank }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Total Network Fee:</span><span class="fw-bold text-success" id="recFee">₹{{ dijkstra.total_cost }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Est. Latency &amp; Hops:</span><span class="fw-bold text-primary" id="recLatHops">{{ dijkstra.total_latency }} ms ({{ dijkstra.hops }} hops)</span></div>
-
-            <div class="p-2 my-2 bg-light rounded-3 border small">
-                <div class="d-flex justify-content-between"><span>Previous Balance:</span><span>₹{{ "{:,.2f}".format(prev_balance) }}</span></div>
-                <div class="d-flex justify-content-between text-danger"><span>Deducted (Amt + Fee):</span><span id="recDeducted">-₹{{ "{:,.2f}".format(amount + dijkstra.total_cost) }}</span></div>
-                <div class="d-flex justify-content-between fw-bold border-top pt-1 mt-1 text-success"><span>New Balance:</span><span id="recNewBal">₹{{ "{:,.2f}".format(new_balance) }}</span></div>
-            </div>
-
-            <div class="font-monospace bg-light p-2 rounded small border text-success fw-semibold my-3 text-break" id="recPath" style="font-size: 0.72rem;">{{ dijkstra.path_display }}</div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-dark btn-sm flex-grow-1 py-2 fw-semibold" onclick="downloadDomPNG()">
-                    <i class="bi bi-camera me-1"></i> Screenshot (PNG)
-                </button>
-                <a href="/checkout" class="btn btn-primary btn-sm py-2 px-3 fw-semibold">Gateway</a>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    {% if status == 'FAILED' %}
-    <div class="col-lg-6 mx-auto">
-        <div class="card shadow p-4 text-center border-0 rounded-4">
-            <h4 class="text-danger fw-bold">Transaction Aborted</h4>
-            <p class="text-muted">{{ reason }}</p>
-            <a href="{{ '/checkout/international' if corridor == 'INTERNATIONAL' else '/checkout' }}" class="btn btn-primary px-4">Return to Gateway</a>
-        </div>
-    </div>
-    {% endif %}
-</div>
-
+{% if status == 'SUCCESS' %}
 <script>
 const domAlgos = {
-    dijkstra: {{ dijkstra | tojson | safe }},
-    greedy: {{ greedy | tojson | safe }},
-    bfs: {{ bfs | tojson | safe }}
+    dijkstra: {{ (dijkstra | default({})) | tojson | safe }},
+    greedy: {{ (greedy | default({})) | tojson | safe }},
+    bfs: {{ (bfs | default({})) | tojson | safe }}
 };
-const edgeWeights = {{ (edge_weights if edge_weights is defined and edge_weights else {}) | tojson | safe }};
-const edgeLatencies = {{ (edge_latencies if edge_latencies is defined and edge_latencies else {}) | tojson | safe }};
+const edgeWeights = {{ (edge_weights | default({})) | tojson | safe }};
+const edgeLatencies = {{ (edge_latencies | default({})) | tojson | safe }};
 const switchKey = "{{ 'Card_Switch_Rail' if mode == 'Card' else ('RBI_NEFT_Grid' if mode == 'Netbanking' else 'NPCI_Switch_Rail') }}";
 const baseAmt = {{ amount | default(0) }};
 const prevBal = {{ prev_balance | default(0) }};
 
 let currentDomKey = "dijkstra";
-let activePath = domAlgos.dijkstra.path;
+let activePath = domAlgos.dijkstra.path || [];
 let animProgress = 0.0;
 
 function switchDomAlgo(key) {
     currentDomKey = key;
     const res = domAlgos[key];
-    activePath = res.path;
+    activePath = res.path || [];
     animProgress = 0.0;
 
     ['dijkstra', 'greedy', 'bfs'].forEach(k => {
@@ -292,7 +149,7 @@ function downloadDomPNG() {
     r.fillText("PayRoute Domestic Clearing Receipt", 20, 35);
     r.font = "12px Arial"; r.fillStyle = "#334155";
     r.fillText("Rail: {{ display_mode }} | Switch: {{ switch_name }}", 20, 65);
-    r.fillText("Amount Cleared: INR {{ '{:,.2f}'.format(amount) }}", 20, 90);
+    r.fillText("Amount Cleared: INR {{ '{:,.2f}'.format(amount | default(0)) }}", 20, 90);
     r.fillText("Algorithm: " + res.algorithm, 20, 115);
     r.fillText("Network Tariff: INR " + res.total_cost.toFixed(2) + " | Latency: " + res.total_latency + " ms | Hops: " + res.hops, 20, 140);
     r.font = "10px monospace"; r.fillStyle = "#059669";
@@ -304,4 +161,4 @@ function downloadDomPNG() {
 }
 window.addEventListener("DOMContentLoaded", () => setInterval(renderGraph, 25));
 </script>
-{% endblock %}
+{% endif %}
