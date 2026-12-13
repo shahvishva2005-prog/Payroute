@@ -24,7 +24,8 @@ app.register_blueprint(payment_bp)
 
 def get_current_balance():
     if "user_balance" not in session:
-        session["user_balance"] = 75000.0
+        # 10,000,000 INR (~$119,000 USD) so 50,000 transfers in USD, EUR, GBP, etc. succeed out of the box
+        session["user_balance"] = 10000000.0
     return float(session["user_balance"])
 
 
