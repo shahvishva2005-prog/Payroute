@@ -296,6 +296,15 @@ const railHints = {
     "ZA": "PayShap / RTC"
 };
 
+function resetSubmitButton() {
+    const btn = document.getElementById('runAlgoBtn');
+    if (btn) {
+        btn.innerHTML = '<span><i class="bi bi-cpu-fill me-2"></i>Run All Algorithms (Dijkstra, Greedy &amp; BFS)</span><span class="badge bg-white text-primary py-2 px-3 fw-bold">Visualize &amp; Compare <i class="bi bi-arrow-right"></i></span>';
+    }
+}
+
+window.addEventListener('pageshow', resetSubmitButton);
+
 function filterSelect(inputId, selectId) {
     const q = document.getElementById(inputId).value.toLowerCase().trim();
     const sel = document.getElementById(selectId);
@@ -402,5 +411,6 @@ function saveIntlBalance(amt) {
 
 syncCurrencies();
 toggleSwiftOptions();
+resetSubmitButton();
 </script>
 {% endblock %}
