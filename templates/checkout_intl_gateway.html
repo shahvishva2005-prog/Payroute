@@ -67,14 +67,29 @@
                     <form action="/process_payment" method="POST" id="intlGatewayForm" onsubmit="return validateCountries()">
                         <input type="hidden" name="corridor" value="INTERNATIONAL">
 
+                        <!-- Quick Corridor Presets for 1-Click Testing -->
+                        <div class="mb-3">
+                            <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Quick Corridor Presets (All 249 Countries Enabled Below)</label>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('IN','US',50000)">🇮🇳 IN ➔ 🇺🇸 US</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('US','IN',1000)">🇺🇸 US ➔ 🇮🇳 IN</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('BR','IN',3000)">🇧🇷 BR ➔ 🇮🇳 IN</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('DE','IN',1500)">🇩🇪 DE ➔ 🇮🇳 IN</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('AU','JP',2000)">🇦🇺 AU ➔ 🇯🇵 JP</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('CA','FR',2500)">🇨🇦 CA ➔ 🇫🇷 FR</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('ZA','GB',15000)">🇿🇦 ZA ➔ 🇬🇧 GB</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('AE','SG',5000)">🇦🇪 AE ➔ 🇸🇬 SG</button>
+                            </div>
+                        </div>
+
                         <div class="row g-2 mb-2">
                             <div class="col-md-6">
                                 <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem;">Search Sender Country / ISO / Currency</label>
-                                <input type="text" id="srcSearch" class="form-control form-control-sm" placeholder="Filter 249 countries (e.g. India, IN, INR)..." oninput="filterSelect('srcSearch', 'senderCountry')">
+                                <input type="text" id="srcSearch" class="form-control form-control-sm" placeholder="Type name, ISO, or currency..." oninput="filterSelect('srcSearch', 'senderCountry')">
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label text-muted fw-bold text-uppercase mb-1" style="font-size: 0.7rem;">Search Receiver Country / ISO / Currency</label>
-                                <input type="text" id="dstSearch" class="form-control form-control-sm" placeholder="Filter 249 countries (e.g. USA, US, USD)..." oninput="filterSelect('dstSearch', 'receiverCountry')">
+                                <input type="text" id="dstSearch" class="form-control form-control-sm" placeholder="Type name, ISO, or currency..." oninput="filterSelect('dstSearch', 'receiverCountry')">
                             </div>
                         </div>
 
@@ -83,7 +98,7 @@
                                 <label class="form-label text-dark fw-bold small mb-1">Sender Country (249 ISO)</label>
                                 <select name="sender_country" id="senderCountry" class="form-select form-select-sm" onchange="syncCurrencies()" required>
                                     {% for c in countries %}
-                                    <option value="{{ c.code }}" data-curr="{{ c.currency }}" data-flag="{{ c.flag }}" data-name="{{ c.name }}" data-iso3="{{ c.iso3 }}" {% if c.code == 'IN' %}selected{% endif %}>
+                                    <option value="{{ c.code }}" data-curr="{{ c.currency }}" data-flag="{{ c.flag }}" data-name="{{ c.name }}" data-iso3="{{ c.iso3 }}" {% if c.code == (default_src | default('IN')) %}selected{% endif %}>
                                         {{ c.flag }} {{ c.name }} ({{ c.code }} • {{ c.currency }})
                                     </option>
                                     {% endfor %}
@@ -100,7 +115,7 @@
                                 <label class="form-label text-dark fw-bold small mb-1">Receiver Country (249 ISO)</label>
                                 <select name="receiver_country" id="receiverCountry" class="form-select form-select-sm" onchange="syncCurrencies()" required>
                                     {% for c in countries %}
-                                    <option value="{{ c.code }}" data-curr="{{ c.currency }}" data-flag="{{ c.flag }}" data-name="{{ c.name }}" data-iso3="{{ c.iso3 }}" {% if c.code == 'US' %}selected{% endif %}>
+                                    <option value="{{ c.code }}" data-curr="{{ c.currency }}" data-flag="{{ c.flag }}" data-name="{{ c.name }}" data-iso3="{{ c.iso3 }}" {% if c.code == (default_dst | default('US')) %}selected{% endif %}>
                                         {{ c.flag }} {{ c.name }} ({{ c.code }} • {{ c.currency }})
                                     </option>
                                     {% endfor %}
@@ -153,7 +168,6 @@
                             </div>
                         </div>
 
-                        <!-- Traditional SWIFT Correspondent Controls -->
                         <div id="swiftControls" class="p-3 bg-info-subtle rounded-3 border border-info-subtle mb-3 {% if method_tier != 'ECONOMY' %}d-none{% endif %}">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="fw-bold small text-dark"><i class="bi bi-bank2 me-1"></i>SWIFT Correspondent Wire Parameters</span>
@@ -211,7 +225,7 @@
                             </div>
                         </div>
 
-                        <button type="submit" class="btn btn-primary w-100 py-3 fw-bold shadow-sm d-flex justify-content-between align-items-center px-4 rounded-3">
+                        <button type="submit" id="runAlgoBtn" class="btn btn-primary w-100 py-3 fw-bold shadow-sm d-flex justify-content-between align-items-center px-4 rounded-3">
                             <span><i class="bi bi-cpu-fill me-2"></i>Run All Algorithms (Dijkstra, Greedy &amp; BFS)</span>
                             <span class="badge bg-white text-primary py-2 px-3 fw-bold">Visualize &amp; Compare <i class="bi bi-arrow-right"></i></span>
                         </button>
@@ -253,13 +267,13 @@
                 <div class="mb-3">
                     <label class="form-label small fw-bold">Presets (in selected currency)</label>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary btn-sm flex-grow-1" onclick="saveIntlBalance(10000)">10,000</button>
-                        <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1" onclick="saveIntlBalance(100000)">100,000</button>
-                        <button type="button" class="btn btn-outline-success btn-sm flex-grow-1" onclick="saveIntlBalance(1000000)">1,000,000</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm flex-grow-1" onclick="saveIntlBalance(50000)">50,000</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1" onclick="saveIntlBalance(500000)">500,000</button>
+                        <button type="button" class="btn btn-outline-success btn-sm flex-grow-1" onclick="saveIntlBalance(10000000)">10,000,000</button>
                     </div>
                 </div>
                 <div class="input-group input-group-sm">
-                    <input type="number" id="modalCustomBal" class="form-control" value="100000" min="1" step="any">
+                    <input type="number" id="modalCustomBal" class="form-control" value="500000" min="1" step="any">
                     <button type="button" class="btn btn-dark fw-bold" onclick="saveIntlBalance(parseFloat(document.getElementById('modalCustomBal').value))">Apply</button>
                 </div>
             </div>
@@ -285,12 +299,31 @@ const railHints = {
 function filterSelect(inputId, selectId) {
     const q = document.getElementById(inputId).value.toLowerCase().trim();
     const sel = document.getElementById(selectId);
+    let firstVisible = -1;
     for (let i = 0; i < sel.options.length; i++) {
         const opt = sel.options[i];
         const txt = opt.text.toLowerCase();
         const iso3 = (opt.getAttribute('data-iso3') || '').toLowerCase();
-        opt.hidden = q && !txt.includes(q) && !iso3.includes(q);
+        const match = !q || txt.includes(q) || iso3.includes(q);
+        opt.hidden = !match;
+        if (match && firstVisible === -1) firstVisible = i;
     }
+    if (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].hidden && firstVisible !== -1) {
+        sel.selectedIndex = firstVisible;
+        syncCurrencies();
+    }
+}
+
+function setCorridor(src, dst, amt) {
+    document.getElementById('srcSearch').value = '';
+    document.getElementById('dstSearch').value = '';
+    filterSelect('srcSearch', 'senderCountry');
+    filterSelect('dstSearch', 'receiverCountry');
+    document.getElementById('senderCountry').value = src;
+    document.getElementById('receiverCountry').value = dst;
+    document.getElementById('amountInput').value = amt;
+    syncCurrencies();
+    updateSidebarAmount();
 }
 
 function syncCurrencies() {
@@ -324,6 +357,10 @@ function swapCountries() {
 function validateCountries() {
     const same = document.getElementById('senderCountry').value === document.getElementById('receiverCountry').value;
     document.getElementById('sameCountryAlert').classList.toggle('d-none', !same);
+    if (!same) {
+        const btn = document.getElementById('runAlgoBtn');
+        btn.innerHTML = '<span><i class="bi bi-hourglass-split me-2"></i>Computing Multi-Hop Routes...</span><span class="badge bg-white text-primary py-2 px-3 fw-bold">Please Wait</span>';
+    }
     return !same;
 }
 
