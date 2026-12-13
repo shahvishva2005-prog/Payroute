@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from datetime import datetime
 
 DB_PATH = "/tmp/finguard_payments.db" if os.getenv("RENDER") else "finguard_payments.db"
 
@@ -11,25 +12,13 @@ def get_connection():
     conn.execute("PRAGMA busy_timeout=30000;")
     return conn
 
+
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute("DROP TABLE IF EXISTS payment_nodes")
-    cursor.execute("DROP TABLE IF EXISTS routing_edges")
-
     cursor.execute("""
-        CREATE TABLE payment_nodes (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            node_name TEXT UNIQUE NOT NULL,
-            display_label TEXT NOT NULL,
-            code TEXT NOT NULL,
-            zone TEXT DEFAULT 'DOMESTIC'
-        )
-    """)
-
-    cursor.execute("""
-        CREATE TABLE routing_edges (
+        CREATE TABLE IF NOT EXISTS routing_edges (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             source_node TEXT NOT NULL,
             target_node TEXT NOT NULL,
@@ -43,206 +32,158 @@ def init_db():
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS transaction_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-            corridor TEXT DEFAULT 'DOMESTIC',
+            timestamp TEXT NOT NULL,
             amount REAL NOT NULL,
             fraud_status TEXT NOT NULL,
-            chosen_route TEXT,
-            total_fee REAL,
-            latency_ms REAL
+            chosen_route TEXT NOT NULL,
+            total_fee REAL NOT NULL,
+            latency_ms REAL NOT NULL,
+            corridor TEXT DEFAULT 'DOMESTIC'
         )
     """)
 
-    seed_network(cursor)
+    cursor.execute("SELECT COUNT(*) FROM routing_edges")
+    if cursor.fetchone()[0] == 0:
+        edges = [
+            # UPI Corridor
+            ("Customer", "Razorpay_Gateway", "UPI", 0.05, 5.0, "DOMESTIC"),
+            ("Kotak_Bank", "Razorpay_Gateway", "UPI", 0.12, 8.0, "DOMESTIC"),
+            ("Axis_Bank", "Razorpay_Gateway", "UPI", 0.15, 9.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "Razorpay_Gateway", "UPI", 0.18, 11.0, "DOMESTIC"),
+            ("SBI_Bank", "Razorpay_Gateway", "UPI", 0.10, 7.0, "DOMESTIC"),
+            ("HDFC_Bank", "Razorpay_Gateway", "UPI", 0.11, 6.5, "DOMESTIC"),
+            ("ICICI_Bank", "Razorpay_Gateway", "UPI", 0.13, 7.5, "DOMESTIC"),
+            ("PNB_Bank", "Razorpay_Gateway", "UPI", 0.16, 10.0, "DOMESTIC"),
+            ("Kotak_Bank", "Axis_Bank", "UPI", 0.08, 6.0, "DOMESTIC"),
+            ("Axis_Bank", "Bank_of_Baroda", "UPI", 0.09, 6.5, "DOMESTIC"),
+            ("Bank_of_Baroda", "PNB_Bank", "UPI", 0.07, 5.5, "DOMESTIC"),
+            ("SBI_Bank", "HDFC_Bank", "UPI", 0.06, 5.0, "DOMESTIC"),
+            ("HDFC_Bank", "ICICI_Bank", "UPI", 0.07, 5.5, "DOMESTIC"),
+            ("Axis_Bank", "ICICI_Bank", "UPI", 0.14, 8.5, "DOMESTIC"),
+            ("Razorpay_Gateway", "NPCI_Switch_Rail", "UPI", 0.10, 6.0, "DOMESTIC"),
+            ("Kotak_Bank", "NPCI_Switch_Rail", "UPI", 0.35, 14.0, "DOMESTIC"),
+            ("Axis_Bank", "NPCI_Switch_Rail", "UPI", 0.22, 11.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "NPCI_Switch_Rail", "UPI", 0.25, 12.0, "DOMESTIC"),
+            ("PNB_Bank", "NPCI_Switch_Rail", "UPI", 0.18, 9.5, "DOMESTIC"),
+            ("SBI_Bank", "NPCI_Switch_Rail", "UPI", 0.15, 8.5, "DOMESTIC"),
+            ("HDFC_Bank", "NPCI_Switch_Rail", "UPI", 0.16, 8.0, "DOMESTIC"),
+            ("ICICI_Bank", "NPCI_Switch_Rail", "UPI", 0.19, 9.0, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "PNB_Bank", "UPI", 0.12, 7.0, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "ICICI_Bank", "UPI", 0.14, 7.5, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "HDFC_Bank", "UPI", 0.13, 7.0, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "SBI_Bank", "UPI", 0.12, 6.8, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "Axis_Bank", "UPI", 0.15, 8.0, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "Kotak_Bank", "UPI", 0.16, 8.5, "DOMESTIC"),
+            ("NPCI_Switch_Rail", "Bank_of_Baroda", "UPI", 0.17, 9.0, "DOMESTIC"),
+            ("PNB_Bank", "Merchant", "UPI", 0.08, 5.0, "DOMESTIC"),
+            ("ICICI_Bank", "Merchant", "UPI", 0.09, 5.5, "DOMESTIC"),
+            ("HDFC_Bank", "Merchant", "UPI", 0.08, 5.0, "DOMESTIC"),
+            ("SBI_Bank", "Merchant", "UPI", 0.07, 4.8, "DOMESTIC"),
+            ("Axis_Bank", "Merchant", "UPI", 0.10, 6.0, "DOMESTIC"),
+            ("Kotak_Bank", "Merchant", "UPI", 0.11, 6.5, "DOMESTIC"),
+            ("Bank_of_Baroda", "Merchant", "UPI", 0.12, 7.0, "DOMESTIC"),
+
+            # RuPay Debit Card Corridor
+            ("Customer", "Razorpay_Gateway", "Card", 0.15, 10.0, "DOMESTIC"),
+            ("Kotak_Bank", "Razorpay_Gateway", "Card", 0.25, 12.0, "DOMESTIC"),
+            ("Axis_Bank", "Razorpay_Gateway", "Card", 0.28, 13.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "Razorpay_Gateway", "Card", 0.30, 15.0, "DOMESTIC"),
+            ("SBI_Bank", "Razorpay_Gateway", "Card", 0.22, 11.0, "DOMESTIC"),
+            ("HDFC_Bank", "Razorpay_Gateway", "Card", 0.24, 11.5, "DOMESTIC"),
+            ("ICICI_Bank", "Razorpay_Gateway", "Card", 0.26, 12.5, "DOMESTIC"),
+            ("PNB_Bank", "Razorpay_Gateway", "Card", 0.29, 14.0, "DOMESTIC"),
+            ("Kotak_Bank", "Axis_Bank", "Card", 0.14, 9.0, "DOMESTIC"),
+            ("Axis_Bank", "Bank_of_Baroda", "Card", 0.15, 9.5, "DOMESTIC"),
+            ("Bank_of_Baroda", "PNB_Bank", "Card", 0.13, 8.5, "DOMESTIC"),
+            ("SBI_Bank", "HDFC_Bank", "Card", 0.12, 8.0, "DOMESTIC"),
+            ("HDFC_Bank", "ICICI_Bank", "Card", 0.14, 8.5, "DOMESTIC"),
+            ("Axis_Bank", "ICICI_Bank", "Card", 0.20, 11.0, "DOMESTIC"),
+            ("Razorpay_Gateway", "Card_Switch_Rail", "Card", 0.20, 9.0, "DOMESTIC"),
+            ("Kotak_Bank", "Card_Switch_Rail", "Card", 0.55, 18.0, "DOMESTIC"),
+            ("Axis_Bank", "Card_Switch_Rail", "Card", 0.38, 14.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "Card_Switch_Rail", "Card", 0.42, 16.0, "DOMESTIC"),
+            ("PNB_Bank", "Card_Switch_Rail", "Card", 0.32, 13.0, "DOMESTIC"),
+            ("SBI_Bank", "Card_Switch_Rail", "Card", 0.28, 12.0, "DOMESTIC"),
+            ("HDFC_Bank", "Card_Switch_Rail", "Card", 0.30, 11.5, "DOMESTIC"),
+            ("ICICI_Bank", "Card_Switch_Rail", "Card", 0.34, 12.5, "DOMESTIC"),
+            ("Card_Switch_Rail", "PNB_Bank", "Card", 0.22, 10.0, "DOMESTIC"),
+            ("Card_Switch_Rail", "ICICI_Bank", "Card", 0.24, 10.5, "DOMESTIC"),
+            ("Card_Switch_Rail", "HDFC_Bank", "Card", 0.23, 10.0, "DOMESTIC"),
+            ("Card_Switch_Rail", "SBI_Bank", "Card", 0.21, 9.5, "DOMESTIC"),
+            ("Card_Switch_Rail", "Axis_Bank", "Card", 0.25, 11.0, "DOMESTIC"),
+            ("Card_Switch_Rail", "Kotak_Bank", "Card", 0.26, 11.5, "DOMESTIC"),
+            ("Card_Switch_Rail", "Bank_of_Baroda", "Card", 0.28, 12.0, "DOMESTIC"),
+            ("PNB_Bank", "Merchant", "Card", 0.15, 7.0, "DOMESTIC"),
+            ("ICICI_Bank", "Merchant", "Card", 0.16, 7.5, "DOMESTIC"),
+            ("HDFC_Bank", "Merchant", "Card", 0.15, 7.0, "DOMESTIC"),
+            ("SBI_Bank", "Merchant", "Card", 0.14, 6.8, "DOMESTIC"),
+            ("Axis_Bank", "Merchant", "Card", 0.17, 8.0, "DOMESTIC"),
+            ("Kotak_Bank", "Merchant", "Card", 0.18, 8.5, "DOMESTIC"),
+            ("Bank_of_Baroda", "Merchant", "Card", 0.19, 9.0, "DOMESTIC"),
+
+            # NetBanking / RBI NEFT Grid Corridor
+            ("Customer", "Razorpay_Gateway", "Netbanking", 0.25, 15.0, "DOMESTIC"),
+            ("Kotak_Bank", "Razorpay_Gateway", "Netbanking", 0.40, 18.0, "DOMESTIC"),
+            ("Axis_Bank", "Razorpay_Gateway", "Netbanking", 0.45, 20.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "Razorpay_Gateway", "Netbanking", 0.48, 22.0, "DOMESTIC"),
+            ("SBI_Bank", "Razorpay_Gateway", "Netbanking", 0.35, 16.0, "DOMESTIC"),
+            ("HDFC_Bank", "Razorpay_Gateway", "Netbanking", 0.38, 17.0, "DOMESTIC"),
+            ("ICICI_Bank", "Razorpay_Gateway", "Netbanking", 0.42, 19.0, "DOMESTIC"),
+            ("PNB_Bank", "Razorpay_Gateway", "Netbanking", 0.46, 21.0, "DOMESTIC"),
+            ("Kotak_Bank", "Axis_Bank", "Netbanking", 0.22, 12.0, "DOMESTIC"),
+            ("Axis_Bank", "Bank_of_Baroda", "Netbanking", 0.24, 13.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "PNB_Bank", "Netbanking", 0.20, 11.5, "DOMESTIC"),
+            ("SBI_Bank", "HDFC_Bank", "Netbanking", 0.18, 11.0, "DOMESTIC"),
+            ("HDFC_Bank", "ICICI_Bank", "Netbanking", 0.21, 11.5, "DOMESTIC"),
+            ("Axis_Bank", "ICICI_Bank", "Netbanking", 0.30, 15.0, "DOMESTIC"),
+            ("Razorpay_Gateway", "RBI_NEFT_Grid", "Netbanking", 0.30, 14.0, "DOMESTIC"),
+            ("Kotak_Bank", "RBI_NEFT_Grid", "Netbanking", 0.85, 28.0, "DOMESTIC"),
+            ("Axis_Bank", "RBI_NEFT_Grid", "Netbanking", 0.58, 22.0, "DOMESTIC"),
+            ("Bank_of_Baroda", "RBI_NEFT_Grid", "Netbanking", 0.62, 24.0, "DOMESTIC"),
+            ("PNB_Bank", "RBI_NEFT_Grid", "Netbanking", 0.50, 20.0, "DOMESTIC"),
+            ("SBI_Bank", "RBI_NEFT_Grid", "Netbanking", 0.44, 18.0, "DOMESTIC"),
+            ("HDFC_Bank", "RBI_NEFT_Grid", "Netbanking", 0.46, 17.5, "DOMESTIC"),
+            ("ICICI_Bank", "RBI_NEFT_Grid", "Netbanking", 0.52, 19.0, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "PNB_Bank", "Netbanking", 0.35, 15.0, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "ICICI_Bank", "Netbanking", 0.38, 16.0, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "HDFC_Bank", "Netbanking", 0.36, 15.0, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "SBI_Bank", "Netbanking", 0.34, 14.5, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "Axis_Bank", "Netbanking", 0.40, 17.0, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "Kotak_Bank", "Netbanking", 0.42, 17.5, "DOMESTIC"),
+            ("RBI_NEFT_Grid", "Bank_of_Baroda", "Netbanking", 0.45, 18.5, "DOMESTIC"),
+            ("PNB_Bank", "Merchant", "Netbanking", 0.25, 11.0, "DOMESTIC"),
+            ("ICICI_Bank", "Merchant", "Netbanking", 0.27, 11.5, "DOMESTIC"),
+            ("HDFC_Bank", "Merchant", "Netbanking", 0.25, 11.0, "DOMESTIC"),
+            ("SBI_Bank", "Merchant", "Netbanking", 0.23, 10.5, "DOMESTIC"),
+            ("Axis_Bank", "Merchant", "Netbanking", 0.28, 12.0, "DOMESTIC"),
+            ("Kotak_Bank", "Merchant", "Netbanking", 0.30, 12.5, "DOMESTIC"),
+            ("Bank_of_Baroda", "Merchant", "Netbanking", 0.32, 13.0, "DOMESTIC"),
+        ]
+        cursor.executemany(
+            "INSERT INTO routing_edges (source_node, target_node, payment_channel, cost_inr, latency_ms, corridor) VALUES (?, ?, ?, ?, ?, ?)",
+            edges,
+        )
+
     conn.commit()
     conn.close()
 
 
-def seed_network(cursor):
-    universal_nodes = [
-        ("Customer", "Customer", "S", "COMMON"),
-        ("Razorpay_Gateway", "Razorpay Hub", "RAZORPAY", "COMMON")
-    ]
-
-    domestic_nodes = [
-        ("Kotak_Bank", "Kotak", "KOTAK", "DOMESTIC"),
-        ("SBI_Bank", "SBI", "SBI", "DOMESTIC"),
-        ("HDFC_Bank", "HDFC", "HDFC", "DOMESTIC"),
-        ("ICICI_Bank", "ICICI", "ICICI", "DOMESTIC"),
-        ("Axis_Bank", "Axis", "AXIS", "DOMESTIC"),
-        ("PNB_Bank", "PNB", "PNB", "DOMESTIC"),
-        ("Bank_of_Baroda", "BoB", "BOB", "DOMESTIC"),
-        ("NPCI_Switch_Rail", "NPCI UPI Switch", "NPCI", "DOMESTIC"),
-        ("Card_Switch_Rail", "RuPay Card Switch", "CARD", "DOMESTIC"),
-        ("RBI_NEFT_Grid", "RBI NEFT / CBS Grid", "NEFT", "DOMESTIC"),
-        ("Merchant", "Domestic Merchant", "R", "DOMESTIC")
-    ]
-
-    intl_nodes = [
-        ("Kotak_Forex", "Kotak Forex Desk", "KOTAK", "INTERNATIONAL"),
-        ("SBI_Forex", "SBI Foreign Desk", "SBI", "INTERNATIONAL"),
-        ("HDFC_Forex", "HDFC Forex Desk", "HDFC", "INTERNATIONAL"),
-        ("ICICI_Forex", "ICICI Global Desk", "ICICI", "INTERNATIONAL"),
-        ("Axis_Forex", "Axis Forex Desk", "AXIS", "INTERNATIONAL"),
-        ("PNB_Forex", "PNB Forex Desk", "PNB", "INTERNATIONAL"),
-        ("Bank_of_Baroda_Forex", "BoB Forex Desk", "BOB", "INTERNATIONAL"),
-        ("Visa_Network", "Visa Worldwide Rail", "VISA", "INTERNATIONAL"),
-        ("Mastercard_Network", "Mastercard Global Rail", "MC", "INTERNATIONAL"),
-        ("Amex_Network", "AmEx Direct Rail", "AMEX", "INTERNATIONAL"),
-        ("JPMorgan_Correspondent", "J.P. Morgan NY", "JPM", "INTERNATIONAL"),
-        ("Barclays_Correspondent", "Barclays London", "BARC", "INTERNATIONAL"),
-        ("Intl_Merchant", "Global Merchant (US/EU)", "R_INTL", "INTERNATIONAL")
-    ]
-
-    cursor.executemany(
-        "INSERT INTO payment_nodes (node_name, display_label, code, zone) VALUES (?, ?, ?, ?)",
-        universal_nodes + domestic_nodes + intl_nodes
-    )
-
-    base_edges = [
-        ("Customer", "Razorpay_Gateway", {"UPI": 0.10, "Card": 0.35, "Netbanking": 0.20}, 8.0),
-        ("Razorpay_Gateway", "Kotak_Bank", {"UPI": 0.08, "Card": 0.25, "Netbanking": 0.15}, 8.0),
-        ("Razorpay_Gateway", "Axis_Bank", {"UPI": 0.10, "Card": 0.28, "Netbanking": 0.18}, 9.0),
-        ("Razorpay_Gateway", "SBI_Bank", {"UPI": 0.12, "Card": 0.30, "Netbanking": 0.20}, 10.0),
-        ("Razorpay_Gateway", "HDFC_Bank", {"UPI": 0.09, "Card": 0.26, "Netbanking": 0.16}, 9.0),
-        ("Razorpay_Gateway", "ICICI_Bank", {"UPI": 0.08, "Card": 0.24, "Netbanking": 0.15}, 8.0),
-        ("Razorpay_Gateway", "PNB_Bank", {"UPI": 0.14, "Card": 0.32, "Netbanking": 0.22}, 11.0),
-        ("Razorpay_Gateway", "Bank_of_Baroda", {"UPI": 0.13, "Card": 0.30, "Netbanking": 0.21}, 10.0),
-
-        ("Kotak_Bank", "Axis_Bank", {"UPI": 0.04, "Card": 0.10, "Netbanking": 0.06}, 10.0),
-        ("Axis_Bank", "Bank_of_Baroda", {"UPI": 0.04, "Card": 0.10, "Netbanking": 0.06}, 10.0),
-        ("Bank_of_Baroda", "PNB_Bank", {"UPI": 0.04, "Card": 0.10, "Netbanking": 0.06}, 10.0),
-        ("SBI_Bank", "HDFC_Bank", {"UPI": 0.04, "Card": 0.10, "Netbanking": 0.06}, 10.0),
-        ("HDFC_Bank", "ICICI_Bank", {"UPI": 0.03, "Card": 0.08, "Netbanking": 0.05}, 8.0),
-        ("Axis_Bank", "ICICI_Bank", {"UPI": 0.06, "Card": 0.14, "Netbanking": 0.09}, 9.0),
-
-        ("Razorpay_Gateway", "NPCI_Switch_Rail", {"UPI": 0.15, "Card": 0.40, "Netbanking": 0.25}, 10.0),
-        ("Kotak_Bank", "NPCI_Switch_Rail", {"UPI": 0.25, "Card": 0.50, "Netbanking": 0.30}, 8.0),
-        ("Axis_Bank", "NPCI_Switch_Rail", {"UPI": 0.14, "Card": 0.35, "Netbanking": 0.22}, 8.0),
-        ("Bank_of_Baroda", "NPCI_Switch_Rail", {"UPI": 0.18, "Card": 0.40, "Netbanking": 0.25}, 9.0),
-        ("SBI_Bank", "NPCI_Switch_Rail", {"UPI": 0.16, "Card": 0.38, "Netbanking": 0.24}, 9.0),
-        ("HDFC_Bank", "NPCI_Switch_Rail", {"UPI": 0.12, "Card": 0.32, "Netbanking": 0.20}, 7.0),
-        ("ICICI_Bank", "NPCI_Switch_Rail", {"UPI": 0.13, "Card": 0.34, "Netbanking": 0.21}, 7.0),
-        ("PNB_Bank", "NPCI_Switch_Rail", {"UPI": 0.16, "Card": 0.38, "Netbanking": 0.24}, 8.0),
-
-        ("Razorpay_Gateway", "Card_Switch_Rail", {"UPI": 0.15, "Card": 0.38, "Netbanking": 0.25}, 10.0),
-        ("Kotak_Bank", "Card_Switch_Rail", {"UPI": 0.25, "Card": 0.45, "Netbanking": 0.30}, 8.0),
-        ("Axis_Bank", "Card_Switch_Rail", {"UPI": 0.14, "Card": 0.32, "Netbanking": 0.22}, 8.0),
-        ("Bank_of_Baroda", "Card_Switch_Rail", {"UPI": 0.18, "Card": 0.36, "Netbanking": 0.25}, 9.0),
-        ("SBI_Bank", "Card_Switch_Rail", {"UPI": 0.16, "Card": 0.35, "Netbanking": 0.24}, 9.0),
-        ("HDFC_Bank", "Card_Switch_Rail", {"UPI": 0.12, "Card": 0.30, "Netbanking": 0.20}, 7.0),
-        ("ICICI_Bank", "Card_Switch_Rail", {"UPI": 0.13, "Card": 0.31, "Netbanking": 0.21}, 7.0),
-        ("PNB_Bank", "Card_Switch_Rail", {"UPI": 0.16, "Card": 0.35, "Netbanking": 0.24}, 8.0),
-
-        ("Razorpay_Gateway", "RBI_NEFT_Grid", {"UPI": 0.15, "Card": 0.38, "Netbanking": 0.22}, 10.0),
-        ("Kotak_Bank", "RBI_NEFT_Grid", {"UPI": 0.25, "Card": 0.45, "Netbanking": 0.28}, 9.0),
-        ("Axis_Bank", "RBI_NEFT_Grid", {"UPI": 0.14, "Card": 0.32, "Netbanking": 0.19}, 8.0),
-        ("Bank_of_Baroda", "RBI_NEFT_Grid", {"UPI": 0.18, "Card": 0.36, "Netbanking": 0.23}, 9.0),
-        ("SBI_Bank", "RBI_NEFT_Grid", {"UPI": 0.16, "Card": 0.35, "Netbanking": 0.21}, 9.0),
-        ("HDFC_Bank", "RBI_NEFT_Grid", {"UPI": 0.12, "Card": 0.30, "Netbanking": 0.17}, 7.0),
-        ("ICICI_Bank", "RBI_NEFT_Grid", {"UPI": 0.13, "Card": 0.31, "Netbanking": 0.18}, 7.0),
-        ("PNB_Bank", "RBI_NEFT_Grid", {"UPI": 0.16, "Card": 0.35, "Netbanking": 0.22}, 8.0),
-
-        ("PNB_Bank", "Merchant", {"UPI": 0.08, "Card": 0.18, "Netbanking": 0.12}, 6.0),
-        ("ICICI_Bank", "Merchant", {"UPI": 0.07, "Card": 0.16, "Netbanking": 0.10}, 5.0)
-    ]
-
-    all_rows = []
-    for u, v, cost_dict, lat in base_edges:
-        for channel in ["UPI", "Card", "Netbanking"]:
-            c = cost_dict[channel]
-            all_rows.append((u, v, channel, c, lat, "DOMESTIC"))
-            all_rows.append((v, u, channel, c, lat, "DOMESTIC"))
-
-    intl_edges = [
-        ("Customer", "Razorpay_Gateway", {"Visa": 0.50, "Mastercard": 0.45, "Amex": 0.80}, 15.0),
-        ("Razorpay_Gateway", "Kotak_Forex", {"Visa": 0.45, "Mastercard": 0.40, "Amex": 0.65}, 14.0),
-        ("Razorpay_Gateway", "SBI_Forex", {"Visa": 0.60, "Mastercard": 0.55, "Amex": 0.80}, 18.0),
-        ("Razorpay_Gateway", "HDFC_Forex", {"Visa": 0.40, "Mastercard": 0.35, "Amex": 0.60}, 12.0),
-        ("Razorpay_Gateway", "ICICI_Forex", {"Visa": 0.38, "Mastercard": 0.32, "Amex": 0.55}, 11.0),
-        ("Razorpay_Gateway", "Axis_Forex", {"Visa": 0.42, "Mastercard": 0.38, "Amex": 0.68}, 13.0),
-        ("Razorpay_Gateway", "PNB_Forex", {"Visa": 0.65, "Mastercard": 0.60, "Amex": 0.90}, 19.0),
-        ("Razorpay_Gateway", "Bank_of_Baroda_Forex", {"Visa": 0.55, "Mastercard": 0.50, "Amex": 0.75}, 16.0),
-
-        ("Kotak_Forex", "Visa_Network", {"Visa": 0.68}, 32.0),
-        ("SBI_Forex", "Visa_Network", {"Visa": 0.75}, 35.0),
-        ("HDFC_Forex", "Visa_Network", {"Visa": 0.65}, 30.0),
-        ("ICICI_Forex", "Visa_Network", {"Visa": 0.60}, 28.0),
-        ("Axis_Forex", "Visa_Network", {"Visa": 0.66}, 31.0),
-        ("PNB_Forex", "Visa_Network", {"Visa": 0.78}, 38.0),
-        ("Bank_of_Baroda_Forex", "Visa_Network", {"Visa": 0.70}, 33.0),
-
-        ("Kotak_Forex", "Mastercard_Network", {"Mastercard": 0.62}, 30.0),
-        ("SBI_Forex", "Mastercard_Network", {"Mastercard": 0.70}, 32.0),
-        ("HDFC_Forex", "Mastercard_Network", {"Mastercard": 0.55}, 28.0),
-        ("ICICI_Forex", "Mastercard_Network", {"Mastercard": 0.50}, 26.0),
-        ("Axis_Forex", "Mastercard_Network", {"Mastercard": 0.58}, 29.0),
-        ("PNB_Forex", "Mastercard_Network", {"Mastercard": 0.72}, 35.0),
-        ("Bank_of_Baroda_Forex", "Mastercard_Network", {"Mastercard": 0.60}, 31.0),
-
-        ("Kotak_Forex", "Amex_Network", {"Amex": 1.15}, 26.0),
-        ("SBI_Forex", "Amex_Network", {"Amex": 1.25}, 30.0),
-        ("HDFC_Forex", "Amex_Network", {"Amex": 1.10}, 25.0),
-        ("ICICI_Forex", "Amex_Network", {"Amex": 1.05}, 24.0),
-        ("Axis_Forex", "Amex_Network", {"Amex": 1.20}, 28.0),
-        ("PNB_Forex", "Amex_Network", {"Amex": 1.35}, 32.0),
-        ("Bank_of_Baroda_Forex", "Amex_Network", {"Amex": 1.22}, 29.0),
-
-        ("Visa_Network", "JPMorgan_Correspondent", {"Visa": 0.60}, 50.0),
-        ("Visa_Network", "Barclays_Correspondent", {"Visa": 0.75}, 55.0),
-        ("Mastercard_Network", "Barclays_Correspondent", {"Mastercard": 0.50}, 45.0),
-        ("Mastercard_Network", "JPMorgan_Correspondent", {"Mastercard": 0.65}, 52.0),
-        ("Amex_Network", "JPMorgan_Correspondent", {"Amex": 0.85}, 40.0),
-        ("Amex_Network", "Barclays_Correspondent", {"Amex": 0.95}, 44.0),
-
-        ("JPMorgan_Correspondent", "Intl_Merchant", {"Visa": 0.40, "Mastercard": 0.45, "Amex": 0.50}, 18.0),
-        ("Barclays_Correspondent", "Intl_Merchant", {"Visa": 0.45, "Mastercard": 0.35, "Amex": 0.60}, 20.0),
-        ("Razorpay_Gateway", "Intl_Merchant", {"Visa": 3.80, "Mastercard": 3.60, "Amex": 4.20}, 65.0)
-    ]
-
-    for u, v, cost_dict, lat in intl_edges:
-        for channel, cost in cost_dict.items():
-            all_rows.append((u, v, channel, cost, lat, "INTERNATIONAL"))
-            all_rows.append((v, u, channel, cost, lat, "INTERNATIONAL"))
-
-    cursor.executemany("""
-        INSERT INTO routing_edges (source_node, target_node, payment_channel, cost_inr, latency_ms, corridor)
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, all_rows)
-
-
-def log_transaction(amount, fraud_status, chosen_route="N/A", total_fee=0.0, latency_ms=0.0, corridor="DOMESTIC"):
+def log_transaction(amount, fraud_status, chosen_route, total_fee, latency_ms, corridor="DOMESTIC"):
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO transaction_logs (amount, fraud_status, chosen_route, total_fee, latency_ms, corridor)
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (amount, fraud_status, chosen_route, total_fee, latency_ms, corridor))
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute(
+        "INSERT INTO transaction_logs (timestamp, amount, fraud_status, chosen_route, total_fee, latency_ms, corridor) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (ts, amount, fraud_status, chosen_route, total_fee, latency_ms, corridor),
+    )
     conn.commit()
     conn.close()
 
 
-def get_recent_logs(limit=30):
+def get_recent_logs(limit=25):
     conn = get_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM transaction_logs ORDER BY id DESC LIMIT ?", (limit,))
-    logs = cursor.fetchall()
+    rows = cursor.fetchall()
     conn.close()
-    return logs
-
-
-def delete_transaction_log(log_id: int):
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM transaction_logs WHERE id = ?", (log_id,))
-    conn.commit()
-    conn.close()
-
-
-def clear_all_transaction_logs():
-    conn = get_connection()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM transaction_logs")
-    cursor.execute("DELETE FROM sqlite_sequence WHERE name = 'transaction_logs'")
-    conn.commit()
-    conn.close()
+    return rows
