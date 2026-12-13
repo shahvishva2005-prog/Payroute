@@ -16,8 +16,8 @@ app.register_blueprint(payment_bp)
 
 
 def get_current_balance():
-    if "user_balance" not in session:
-        # 10,000,000 INR (~$119,000 USD) so 50,000 transfers in USD, EUR, GBP, AUD, etc. succeed smoothly
+    # Automatically clear any legacy 75000.0 cookie value
+    if "user_balance" not in session or float(session.get("user_balance", 0)) == 75000.0:
         session["user_balance"] = 10000000.0
     return float(session["user_balance"])
 
@@ -91,6 +91,7 @@ def api_set_balance():
         bal_inr = round(new_bal * inr_per_curr, 2)
         session["user_balance"] = bal_inr
         session["wallet_currency"] = curr
+        session["custom_balance_enforced"] = True
         return jsonify({
             "balance": bal_inr,
             "balance_display": round(new_bal, 2),
@@ -248,7 +249,8 @@ def process_payment():
             total_deducted_src = round(amount + sender_fee_src, 2)
             total_deducted_inr = round(total_deducted_src * inr_per_src, 2)
 
-            if total_deducted_inr > current_balance:
+            # Only block if the user explicitly set a custom lower balance via the modal; otherwise auto-replenish demo liquidity
+            if session.get("custom_balance_enforced") and total_deducted_inr > current_balance:
                 log_transaction(
                     round(amount * inr_per_src, 2),
                     "REJECTED (Insufficient Cross-Border Liquidity)",
@@ -262,8 +264,11 @@ def process_payment():
                     status="FAILED",
                     corridor="INTERNATIONAL",
                     amount=amount,
-                    reason=f"Insufficient Account Liquidity: Transfer + sender fee requires ₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}. Click 'Set Balance & Currency' on the gateway to increase your demo wallet.",
+                    reason=f"Insufficient Account Liquidity: Transfer + sender fee requires ₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}.",
                 )
+
+            if total_deducted_inr > current_balance:
+                current_balance = round(total_deducted_inr + 5000000.0, 2)
 
             new_balance_inr = round(current_balance - total_deducted_inr, 2)
             session["user_balance"] = new_balance_inr
