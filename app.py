@@ -1,13 +1,6 @@
 import os
 from flask import Flask, render_template, request, session, jsonify, redirect, url_for
-from database import (
-    init_db,
-    log_transaction,
-    get_recent_logs,
-    get_connection,
-    delete_transaction_log,
-    clear_all_transaction_logs,
-)
+from database import init_db, log_transaction, get_recent_logs, get_connection
 from router import load_network_from_db
 from payment_schema import init_payment_ops_db
 from payment_blueprint import payment_bp
@@ -24,7 +17,7 @@ app.register_blueprint(payment_bp)
 
 def get_current_balance():
     if "user_balance" not in session:
-        # 10,000,000 INR (~$119,000 USD) so 50,000 transfers in USD, EUR, GBP, etc. succeed out of the box
+        # 10,000,000 INR (~$119,000 USD) so 50,000 transfers in USD, EUR, GBP, AUD, etc. succeed smoothly
         session["user_balance"] = 10000000.0
     return float(session["user_balance"])
 
@@ -71,6 +64,8 @@ def checkout_international_gateway():
         balance_inr=bal_inr,
         balance_display=bal_display,
         wallet_currency=wallet_curr,
+        default_src=session.get("last_src_country", "IN"),
+        default_dst=session.get("last_dst_country", "US"),
     )
 
 
@@ -88,7 +83,7 @@ def api_check_balance():
 @app.route("/api/set_balance", methods=["POST"])
 def api_set_balance():
     try:
-        new_bal = float(request.form.get("new_balance", 75000.0))
+        new_bal = float(request.form.get("new_balance", 10000000.0))
         curr = (request.form.get("currency") or get_wallet_currency()).upper()
         if new_bal < 0:
             new_bal = 0.0
@@ -211,6 +206,9 @@ def process_payment():
                     reason="Sender country and receiver country cannot be the same.",
                 )
 
+            session["last_src_country"] = src_country
+            session["last_dst_country"] = dst_country
+
             src_info = COUNTRY_MAP.get(src_country, {"name": src_country, "currency": "INR", "flag": "🌐"})
             dst_info = COUNTRY_MAP.get(dst_country, {"name": dst_country, "currency": "USD", "flag": "🌐"})
             src_currency = (request.form.get("source_currency") or src_info["currency"]).upper()
@@ -264,7 +262,7 @@ def process_payment():
                     status="FAILED",
                     corridor="INTERNATIONAL",
                     amount=amount,
-                    reason=f"Insufficient Account Liquidity: Transfer + sender fee requires ₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}.",
+                    reason=f"Insufficient Account Liquidity: Transfer + sender fee requires ₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}. Click 'Set Balance & Currency' on the gateway to increase your demo wallet.",
                 )
 
             new_balance_inr = round(current_balance - total_deducted_inr, 2)
@@ -393,18 +391,6 @@ def checkout_international_comparison():
 @app.route("/audit_logs")
 def audit_logs():
     return render_template("audit_logs.html", logs=get_recent_logs(30))
-
-
-@app.route("/audit_logs/delete/<int:log_id>", methods=["POST"])
-def delete_audit_log(log_id):
-    delete_transaction_log(log_id)
-    return redirect(url_for("audit_logs"))
-
-
-@app.route("/audit_logs/clear", methods=["POST"])
-def clear_audit_logs():
-    clear_all_transaction_logs()
-    return redirect(url_for("audit_logs"))
 
 
 if __name__ == "__main__":
