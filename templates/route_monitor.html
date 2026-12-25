@@ -183,7 +183,7 @@
                 </div>
             </div>
 
-            <!-- Compact Legend Bar (Matches Green / Blue / Gray concept) -->
+            <!-- Compact Legend Bar -->
             <div class="graph-legend mt-3">
                 <span><span class="legend-dot" id="legendActiveDot" style="background: #10b981;"></span><span id="legendActiveText">Active Path: Dijkstra (Emerald)</span></span>
                 <span><span class="legend-dot" style="background: #0d6efd;"></span>Greedy (Blue)</span>
@@ -478,19 +478,27 @@ function switchDomAlgo(key) {
     const legendDot = document.getElementById('legendActiveDot');
     const legendText = document.getElementById('legendActiveText');
     const legendPulse = document.getElementById('legendPulseDot');
-    legendDot.style.background = theme.stroke;
-    legendText.innerText = theme.label;
-    legendPulse.style.background = theme.stroke;
-    legendPulse.style.boxShadow = `0 0 6px ${theme.stroke}`;
+    if (legendDot) legendDot.style.background = theme.stroke;
+    if (legendText) legendText.innerText = theme.label;
+    if (legendPulse) {
+        legendPulse.style.background = theme.stroke;
+        legendPulse.style.boxShadow = `0 0 6px ${theme.stroke}`;
+    }
 
     // Update receipt theme
     const rcptCard = document.getElementById('receiptCard');
-    rcptCard.style.background = theme.receiptBg;
-    rcptCard.style.borderColor = theme.receiptBorder;
-    document.getElementById('receiptHeader').className = `d-flex align-items-center gap-2 mb-3 pb-2 border-bottom ${theme.borderSubtle}`;
-    document.getElementById('receiptIcon').className = `rounded-circle ${theme.bgClass} text-white d-inline-flex align-items-center justify-content-center`;
-    document.getElementById('receiptStatusText').className = theme.textClass;
-    document.getElementById('recFee').className = `${theme.textClass} tabular-nums`;
+    if (rcptCard) {
+        rcptCard.style.background = theme.receiptBg;
+        rcptCard.style.borderColor = theme.receiptBorder;
+    }
+    const rcptHeader = document.getElementById('receiptHeader');
+    if (rcptHeader) rcptHeader.className = `d-flex align-items-center gap-2 mb-3 pb-2 border-bottom ${theme.borderSubtle}`;
+    const rcptIcon = document.getElementById('receiptIcon');
+    if (rcptIcon) rcptIcon.className = `rounded-circle ${theme.bgClass} text-white d-inline-flex align-items-center justify-content-center`;
+    const rcptStatus = document.getElementById('receiptStatusText');
+    if (rcptStatus) rcptStatus.className = theme.textClass;
+    const recFeeEl = document.getElementById('recFee');
+    if (recFeeEl) recFeeEl.className = `${theme.textClass} tabular-nums`;
 
     const ded = baseAmt + res.total_cost;
     const nb = prevBal - ded;
@@ -503,6 +511,8 @@ function switchDomAlgo(key) {
     document.getElementById('recDeducted').innerText = '-₹' + ded.toLocaleString('en-IN', { minimumFractionDigits: 2 });
     document.getElementById('recNewBal').innerText = '₹' + nb.toLocaleString('en-IN', { minimumFractionDigits: 2 });
     document.getElementById('recPath').innerText = res.path_display;
+
+    renderGraph();
 }
 
 const nodes = {
@@ -610,7 +620,7 @@ function renderGraph() {
     const theme = domTheme[currentDomKey] || domTheme.dijkstra;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Draw inactive edges first, then glowing active path edges in algorithm color
+    // Draw inactive blue-gray edges first, then glowing active path edges in algorithm color
     [false, true].forEach(activePass => {
         edges.forEach(e => {
             const isCurrent = isPathEdge(e.from, e.to);
@@ -622,8 +632,8 @@ function renderGraph() {
             ctx.beginPath();
             ctx.moveTo(u.x, u.y);
             ctx.lineTo(v.x, v.y);
-            ctx.strokeStyle = isCurrent ? theme.stroke : "#e2e8f0";
-            ctx.lineWidth = isCurrent ? 4.0 : 1.4;
+            ctx.strokeStyle = isCurrent ? theme.stroke : "#cbd5e1";
+            ctx.lineWidth = isCurrent ? 4.0 : 1.5;
             if (isCurrent) {
                 ctx.shadowColor = theme.glow;
                 ctx.shadowBlur = 9;
@@ -764,6 +774,7 @@ if (canvas) {
 function replayAnimation() {
     currentSegIndex = 0;
     segProgress = 0.0;
+    renderGraph();
 }
 
 function downloadDomPNG() {
@@ -788,6 +799,7 @@ function downloadDomPNG() {
 
 window.addEventListener("DOMContentLoaded", () => {
     applyWinnerBadges();
+    renderGraph();
     setInterval(renderGraph, 25);
 });
 </script>
