@@ -1,19 +1,27 @@
+import inspect
 import os
 import traceback
 from datetime import datetime
-from flask import Flask, render_template, request, session, redirect, url_for
+from flask import Blueprint, Flask, redirect, render_template, request, session, url_for
 
 from router import BANK_NODES, compute_domestic_routes
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "payroute-dev-secret-key-2026")
 
-# Register Domestic PA Operations blueprint (/ops) if present
+# Auto-discover and register any Blueprint defined in payment_blueprint.py
+_bp_error = None
 try:
-    from payment_blueprint import payment_bp
-    app.register_blueprint(payment_bp)
+    import payment_blueprint as _pb
+    _registered = False
+    for _name, _obj in inspect.getmembers(_pb):
+        if isinstance(_obj, Blueprint):
+            app.register_blueprint(_obj)
+            _registered = True
+    if not _registered:
+        _bp_error = "No Flask Blueprint instance found in payment_blueprint.py"
 except Exception:
-    pass
+    _bp_error = traceback.format_exc()
 
 # Import international router module if present
 try:
@@ -48,6 +56,18 @@ def _get_intl_providers():
     if not intl_router:
         return {}
     return getattr(intl_router, "PROVIDERS", {})
+
+
+# Temporary debug handler so any 500 shows the exact missing variable/line
+@app.errorhandler(500)
+def handle_500(e):
+    tb = traceback.format_exc()
+    return (
+        f"<h3>Internal Server Error (Debug Info)</h3>"
+        f"<p><strong>Blueprint load note:</strong> {_bp_error or 'OK'}</p>"
+        f"<pre style='background:#f8fafc;padding:12px;border:1px solid #cbd5e1;overflow:auto;'>{tb}</pre>",
+        500,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -216,34 +236,30 @@ def checkout_international_gateway():
 @app.route("/checkout/international/process", methods=["POST"])
 def process_international():
     _ensure_session_defaults()
-    try:
-        if not intl_router:
-            return render_template(
-                "route_monitor.html",
-                status="FAILED",
-                corridor="INTERNATIONAL",
-                reason="International router module (intl_router.py) could not be loaded.",
-            )
-
-        # Call whichever entry function your intl_router.py exposes
-        runner = getattr(intl_router, "compute_international_routes", None) or getattr(
-            intl_router, "run_international_routing", None
+    if not intl_router:
+        return render_template(
+            "route_monitor.html",
+            status="FAILED",
+            corridor="INTERNATIONAL",
+            reason="International router module (intl_router.py) could not be loaded.",
         )
-        if not runner:
-            return render_template(
-                "route_monitor.html",
-                status="FAILED",
-                corridor="INTERNATIONAL",
-                reason="Original international routing function was not found in intl_router.py.",
-            )
 
-        result = runner(request.form)
-        session["last_intl_run"] = result
-        session.modified = True
+    runner = getattr(intl_router, "compute_international_routes", None) or getattr(
+        intl_router, "run_international_routing", None
+    )
+    if not runner:
+        return render_template(
+            "route_monitor.html",
+            status="FAILED",
+            corridor="INTERNATIONAL",
+            reason="Original international routing function was not found in intl_router.py.",
+        )
 
-        return render_template("route_monitor_intl.html", **result)
-    except Exception:
-        return f"<pre>{traceback.format_exc()}</pre>", 500
+    result = runner(request.form)
+    session["last_intl_run"] = result
+    session.modified = True
+
+    return render_template("route_monitor_intl.html", **result)
 
 
 @app.route("/checkout/international/comparison")
