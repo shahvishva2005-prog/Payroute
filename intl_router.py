@@ -65,8 +65,13 @@ class CrossBorderNetworkGraph:
 
         def add_node(nid, label, sub, code, x, y, category="network"):
             nodes[nid] = {
-                "id": nid, "label": label, "sub": sub,
-                "code": code, "x": x, "y": y, "category": category
+                "id": nid,
+                "label": label,
+                "sub": sub,
+                "code": code,
+                "x": x,
+                "y": y,
+                "category": category,
             }
 
         def add_edge(u, v, tariff_inr, latency_min, channel_note=""):
@@ -92,17 +97,17 @@ class CrossBorderNetworkGraph:
             msg_label = "ISO 20022 pacs.008" if self.swift_standard == "ISO20022" else "SWIFT MT103 Wire"
             lat_f = 1.0 if (self.src_code == "IN" and self.dst_code == "US") else 0.85
 
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Remitting Bank", "OBK", 165, 245, "bank")
+            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Remitting Bank", "FROM", 165, 245, "bank")
             add_node("FX_DESK", "Spot FX & AML Desk", f"{self.src_currency}->{self.dst_currency}", "FX", 275, 130, "fx")
             add_node("ALT_CORR_CITI", "Citibank NA", "Alt Nostro Agent", "CITI", 275, 365, "swift")
             add_node("SWIFT_GATE", "SWIFT FIN / GPI", msg_label, "SWIFT", 400, 245, "swift")
             add_node("CORR_JPM", "JPMorgan Chase NY", "USD Clearing Nostro", "JPM", 525, 125, "swift")
-            add_node("CORR_DEUT", "Deutsche Bank AG", "EUR/Global Hub", "DBK", 525, 375, "swift")
+            add_node("CORR_DEUT", "Deutsche Bank AG", "EUR/Global Hub", "DEUT", 525, 375, "swift")
             add_node("CORR_BARC", "Barclays", "Intermediary Vostro", "BARC", 615, 245, "swift")
             add_node("DEST_CLEARING", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 705, 145, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Beneficiary Bank", "BBK", 775, 245, "bank")
+            add_node("DEST_BANK", self.dst_rail["bank"], "Beneficiary Bank", "DEST", 775, 245, "bank")
 
-            # Primary 8-hop Dijkstra Optimal SWIFT route (INR 200 * s, capped at 2880 min = 48 hrs)
+            # Primary 8-hop Dijkstra Optimal SWIFT route (capped at 2880 min = 48 hrs)
             add_edge("SENDER", "ORIGIN_BANK", 20 * s, 60 * lat_f, "Remitter Debit")
             add_edge("ORIGIN_BANK", "FX_DESK", 35 * s, 180 * lat_f, "Treasury FX Spot")
             add_edge("FX_DESK", "SWIFT_GATE", 25 * s, 240 * lat_f, msg_label)
@@ -112,7 +117,7 @@ class CrossBorderNetworkGraph:
             add_edge("DEST_CLEARING", "DEST_BANK", 15 * s, 180 * lat_f, "Domestic Credit")
             add_edge("DEST_BANK", "RECEIVER", 10 * s, 60 * lat_f, "Account Settlement")
 
-            # Greedy Local-First branch via Citibank NA -> Deutsche Bank AG -> Barclays (capped at 48 hrs total)
+            # Greedy Local-First branch via Citibank NA -> Deutsche Bank AG -> Barclays
             add_edge("ORIGIN_BANK", "ALT_CORR_CITI", 15 * s, 300 * lat_f, "Direct Nostro Pull")
             add_edge("ALT_CORR_CITI", "CORR_DEUT", 75 * s, 780 * lat_f, "Cross-Currency Vostro")
             add_edge("CORR_DEUT", "CORR_BARC", 65 * s, 720 * lat_f, "Inter-Bank Clearing")
@@ -121,15 +126,15 @@ class CrossBorderNetworkGraph:
             add_edge("SWIFT_GATE", "CORR_BARC", 135 * s, 900 * lat_f, "Direct Vostro Routing")
 
         elif provider_code == "WISE":
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "OBK", 175, 245, "bank")
-            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "COLL", 285, 165, "rail")
-            add_node("ALT_CARD_RAIL", "Local Debit Rail", "Instant Pull", "PULL", 285, 355, "rail")
+            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 175, 245, "bank")
+            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "FUND", 285, 165, "rail")
+            add_node("ALT_CARD_RAIL", "Local Debit Rail", "Instant Pull", "CARD", 285, 355, "rail")
             add_node("WISE_HUB", "Wise Liquidity Pool", "Mid-Market FX + AML", "WISE", 435, 245, "provider")
-            add_node("PAYOUT_PARTNER", "Wise Payout Partner", "Regional Treasury", "PAY", 575, 165, "partner")
-            add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "OUT", 690, 245, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DBK", 775, 245, "bank")
+            add_node("PAYOUT_PARTNER", "Wise Payout Partner", "Regional Treasury", "PART", 575, 165, "partner")
+            add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 690, 245, "rail")
+            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 775, 245, "bank")
 
-            # Primary 7-hop Wise route: sum of latency = 1.00 min = 60 seconds
+            # Primary 7-hop Wise route: total latency = 1.00 min = 60 seconds
             add_edge("SENDER", "ORIGIN_BANK", 30 * s, 0.10, "Funding Initiation")
             add_edge("ORIGIN_BANK", "LOCAL_COLL", 45 * s, 0.15, self.src_rail["short"])
             add_edge("LOCAL_COLL", "WISE_HUB", 95 * s, 0.20, "Wise Local Collection")
@@ -146,12 +151,12 @@ class CrossBorderNetworkGraph:
             add_edge("WISE_HUB", "LOCAL_PAYOUT", 190 * s, 0.35, "Direct Rail Clearing")
 
         elif provider_code == "REMITLY":
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "OBK", 180, 245, "bank")
-            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "COLL", 315, 155, "rail")
+            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 180, 245, "bank")
+            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "FUND", 315, 155, "rail")
             add_node("ALT_GATE", "Remitly Express Pull", "Instant Debit", "FAST", 315, 355, "rail")
             add_node("REMITLY_HUB", "Remitly FX & Compliance", "KYC / Sanctions / FX", "RMT", 480, 245, "provider")
-            add_node("PAYOUT_RAIL", self.dst_rail["short"], f"Payout via {self.dst_rail['short']}", "PAY", 640, 245, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DBK", 760, 245, "bank")
+            add_node("PAYOUT_RAIL", self.dst_rail["short"], f"Payout via {self.dst_rail['short']}", "CLR", 640, 245, "rail")
+            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 760, 245, "bank")
 
             add_edge("SENDER", "ORIGIN_BANK", 35 * s, 0.5, "Funding Auth")
             add_edge("ORIGIN_BANK", "LOCAL_COLL", 60 * s, 0.8, self.src_rail["short"])
@@ -164,13 +169,13 @@ class CrossBorderNetworkGraph:
             add_edge("ALT_GATE", "REMITLY_HUB", 195 * s, 1.8, "Express Fee")
 
         else:
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "OBK", 175, 245, "bank")
-            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "COLL", 285, 155, "rail")
-            add_node("ALT_AGENT", "WU Digital Partner", "Alt Collection", "AGT", 285, 355, "partner")
+            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 175, 245, "bank")
+            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "FUND", 285, 155, "rail")
+            add_node("ALT_AGENT", "WU Digital Partner", "Alt Collection", "AGNT", 285, 355, "partner")
             add_node("WU_HUB", "Western Union Core", "Global FX & Compliance", "WU", 435, 245, "provider")
-            add_node("PAYOUT_PARTNER", "WU Payout Network", "Country Payout Hub", "PAY", 575, 155, "partner")
-            add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "OUT", 690, 245, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DBK", 775, 245, "bank")
+            add_node("PAYOUT_PARTNER", "WU Payout Network", "Country Payout Hub", "PART", 575, 155, "partner")
+            add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 690, 245, "rail")
+            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 775, 245, "bank")
 
             add_edge("SENDER", "ORIGIN_BANK", 40 * s, 0.8, "Sender Debit")
             add_edge("ORIGIN_BANK", "LOCAL_COLL", 65 * s, 1.2, self.src_rail["short"])
@@ -205,7 +210,15 @@ class CrossBorderNetworkGraph:
             + self.weights["hops"] * 0.15
         )
 
-    def _summarize_path(self, path: list, adj: dict, exec_us: float, visited_count: int, algo_name: str, complexity: dict, provider_code: str = "") -> dict:
+    def _summarize_path(
+        self,
+        path: list,
+        adj: dict,
+        exec_us: float,
+        visited_count: int,
+        algo_name: str,
+        provider_code: str = "",
+    ) -> dict:
         if not path or len(path) < 2 or path[-1] != "RECEIVER":
             return {
                 "algorithm": algo_name,
@@ -219,8 +232,6 @@ class CrossBorderNetworkGraph:
                 "hops": 0,
                 "exec_time_us": round(exec_us, 2),
                 "visited_nodes": visited_count,
-                "time_complexity": complexity["time"],
-                "space_complexity": complexity["space"],
             }
 
         total_tariff = 0.0
@@ -247,8 +258,6 @@ class CrossBorderNetworkGraph:
             "hops": len(path) - 1,
             "exec_time_us": round(exec_us, 2),
             "visited_nodes": visited_count,
-            "time_complexity": complexity["time"],
-            "space_complexity": complexity["space"],
         }
 
     def run_dijkstra(self, adj: dict, provider_code: str = "") -> dict:
@@ -279,7 +288,6 @@ class CrossBorderNetworkGraph:
         return self._summarize_path(
             final_path, adj, elapsed_us, visited,
             "Dijkstra (Global Optimal)",
-            {"time": "O((V + E) log V)", "space": "O(V)"},
             provider_code=provider_code,
         )
 
@@ -303,7 +311,6 @@ class CrossBorderNetworkGraph:
         return self._summarize_path(
             path, adj, elapsed_us, visited,
             "Greedy (Local-First)",
-            {"time": "O(V · d_out)", "space": "O(V)"},
             provider_code=provider_code,
         )
 
@@ -330,7 +337,6 @@ class CrossBorderNetworkGraph:
         return self._summarize_path(
             final_path, adj, elapsed_us, visited,
             "BFS (Min-Hop Queue)",
-            {"time": "O(V + E)", "space": "O(V)"},
             provider_code=provider_code,
         )
 
