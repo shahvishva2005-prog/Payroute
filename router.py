@@ -235,3 +235,29 @@ def compute_domestic_routes(
         "edge_latencies": edge_latencies,
         "switch_node": switch_node,
     }
+
+
+class DomesticNetwork:
+    def evaluate_domestic_all(
+        self,
+        payer_bank: str,
+        escrow_bank: str,
+        payment_mode: str = "UPI",
+        objective: str = "balanced",
+        weights: dict | None = None,
+    ) -> dict:
+        routes = compute_domestic_routes(
+            payer_bank=payer_bank,
+            escrow_bank=escrow_bank,
+            mode=payment_mode,
+            objective=objective,
+        )
+        return {
+            "dijkstra": routes["dijkstra"],
+            "greedy": routes["greedy"],
+            "bfs": routes["bfs"],
+        }
+
+
+def load_network_from_db() -> DomesticNetwork:
+    return DomesticNetwork()
