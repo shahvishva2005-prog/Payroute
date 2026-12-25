@@ -17,7 +17,7 @@
 {% set _total_deducted_wallet = (prev_balance_wallet - new_balance_wallet) %}
 
 <div class="py-2">
-    <!-- 1. Top Step Progress Bar (matches domestic) -->
+    <!-- 1. Top Step Progress Bar -->
     <div class="card border-0 shadow-sm rounded-3 mb-3 px-4 py-2 bg-white">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small fw-semibold">
             <div class="text-success">
@@ -350,7 +350,6 @@ function selectAlgo(key) {
     const d = algoData[key];
     if (!d) return;
 
-    // Update toggle buttons
     ["dijkstra", "greedy", "bfs"].forEach(k => {
         const b = document.getElementById(`btn-${k}`);
         if (!b) return;
@@ -359,7 +358,6 @@ function selectAlgo(key) {
             : "btn btn-outline-secondary fw-semibold";
     });
 
-    // Update path, receipt, and KPI text
     document.getElementById("livePathText").innerText = d.pathDisplay;
     document.getElementById("copyPathText").innerText = d.pathDisplay;
     document.getElementById("rcptAlgo").innerText = d.name;
@@ -367,7 +365,6 @@ function selectAlgo(key) {
     document.getElementById("kpiActiveFee").innerText = d.fee;
     document.getElementById("rcptLatHops").innerText = d.latHops;
 
-    // Highlight active edges & pills
     const activeEdges = new Set();
     for (let i = 0; i < d.path.length - 1; i++) {
         activeEdges.add(`${d.path[i]}__${d.path[i + 1]}`);
@@ -433,7 +430,6 @@ function replayFlow() {
                 startTime = ts;
                 animFrameId = requestAnimationFrame(step);
             } else {
-                // Loop pulse smoothly after a brief pause
                 setTimeout(() => {
                     if (currentAlgo === Object.keys(algoData).find(k => algoData[k] === d)) {
                         seg = 0;
