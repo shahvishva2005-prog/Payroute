@@ -4,33 +4,90 @@
 {% set switch_name = 'RuPay Card Switch' if mode == 'Card' else ('RBI NEFT / CBS Grid' if mode == 'Netbanking' else 'NPCI UPI Switch') %}
 {% set transit_switch = 'Card Switch' if mode == 'Card' else ('RBI NEFT Grid' if mode == 'Netbanking' else 'NPCI UPI Switch') %}
 
+<style>
+    .graph-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        font-size: 0.74rem;
+        color: #475569;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.6rem;
+        padding: 0.45rem 0.85rem;
+        margin: 0 1rem 0.5rem;
+    }
+    .legend-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        margin-right: 0.35rem;
+    }
+    .legend-line {
+        display: inline-block;
+        width: 14px;
+        height: 2px;
+        vertical-align: middle;
+        margin-right: 0.35rem;
+    }
+    .graph-canvas-wrap {
+        position: relative;
+        padding: 0.5rem 1rem 1rem;
+    }
+    .node-tooltip {
+        position: absolute;
+        pointer-events: none;
+        display: none;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.65rem;
+        padding: 0.6rem 0.85rem;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+        font-size: 0.76rem;
+        min-width: 185px;
+        z-index: 20;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .win-badge {
+        font-size: 0.6rem;
+        padding: 0.15rem 0.42rem;
+        border-radius: 999px;
+        font-weight: 700;
+        margin-left: 0.3rem;
+        vertical-align: middle;
+    }
+</style>
+
 <div class="row g-4">
     {% if status == 'SUCCESS' %}
+    <!-- Top Header Bar -->
     <div class="col-12">
         <div class="card border-0 shadow-sm px-4 py-3 bg-white rounded-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
                         <h5 class="fw-bold mb-0 text-dark">MULTI-HOP GRAPH ROUTING MONITOR</h5>
                         <span class="badge bg-success px-2 py-1">{{ display_mode | upper }} RAIL TARIFFS</span>
                         <span class="badge bg-primary-subtle text-primary border px-2 py-1">OBJECTIVE: {{ (objective | default('balanced')) | upper }}</span>
                     </div>
-                    <small class="text-muted">Topology: Planar Diamond Graph &bull; S ➔ P ➔ Payer ➔ {{ transit_switch }} ➔ Escrow ➔ R</small>
+                    <small class="text-muted">Topology: Planar Diamond Graph &bull; S &rarr; P &rarr; Payer &rarr; {{ transit_switch }} &rarr; Escrow &rarr; R</small>
                 </div>
                 <div class="d-flex gap-3">
                     <div class="border rounded-3 px-3 py-2 bg-light text-center">
                         <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">REMAINING BALANCE</small>
-                        <span class="fw-bold text-success fs-6" id="topBalBadge">₹{{ "{:,.2f}".format(new_balance) }}</span>
+                        <span class="fw-bold text-success fs-6 tabular-nums" id="topBalBadge">₹{{ "{:,.2f}".format(new_balance) }}</span>
                     </div>
                     <div class="border rounded-3 px-3 py-2 bg-light text-center">
                         <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">ACTIVE NETWORK FEE</small>
-                        <span class="fw-bold text-primary fs-6" id="topFeeBadge">₹{{ dijkstra.total_cost }}</span>
+                        <span class="fw-bold text-primary fs-6 tabular-nums" id="topFeeBadge">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</span>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
+    <!-- Graph Canvas & Comparison Table -->
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm bg-white mb-4 rounded-4">
             <div class="p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
@@ -48,15 +105,29 @@
                     </button>
                 </div>
             </div>
-            <div class="text-center p-3">
+
+            <!-- Compact Legend Bar -->
+            <div class="graph-legend mt-3">
+                <span><span class="legend-dot" style="background: #10b981;"></span>Optimal Path (Emerald)</span>
+                <span><span class="legend-line" style="background: #e2e8f0;"></span>Inactive Edge (Gray)</span>
+                <span><span class="legend-dot" style="background: #34d399; box-shadow: 0 0 6px #10b981;"></span>Live Settlement Packet</span>
+                <span><i class="bi bi-cursor text-muted me-1"></i>Hover any node for details</span>
+            </div>
+
+            <div class="text-center graph-canvas-wrap">
                 <canvas id="graphCanvas" width="840" height="500" style="width: 100%; max-width: 840px; height: auto;"></canvas>
+                <div id="nodeTooltip" class="node-tooltip text-start"></div>
             </div>
         </div>
 
-        <div class="dashboard-card shadow-sm bg-white p-3 rounded-4 mb-4">
-            <h6 class="fw-bold mb-3">Routing Algorithm Comparison (Evaluated on Same Graph)</h6>
+        <!-- Algorithm Comparison Table (No Exec Time / Complexity Columns) -->
+        <div class="card border-0 shadow-sm bg-white p-3 rounded-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Routing Algorithm Comparison (Evaluated on Same Graph)</h6>
+                <span class="badge bg-info-subtle text-dark border">INR (₹) Scale</span>
+            </div>
             <div class="table-responsive small">
-                <table class="table table-bordered align-middle mb-0">
+                <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>Algorithm</th>
@@ -70,27 +141,27 @@
                     <tbody>
                         <tr id="row_dijkstra" class="table-success">
                             <td class="fw-bold text-success">{{ dijkstra.algorithm }}</td>
-                            <td class="font-monospace text-dark">{{ dijkstra.path_display }}</td>
-                            <td class="fw-bold text-success">₹{{ dijkstra.total_cost }}</td>
-                            <td>{{ dijkstra.total_latency }} ms</td>
-                            <td><span class="badge bg-success">{{ dijkstra.hops }} hops</span></td>
-                            <td class="fw-bold">{{ dijkstra.weighted_score | default('0.00') }}</td>
+                            <td class="font-monospace text-dark" style="font-size: 0.72rem;">{{ dijkstra.path_display }}</td>
+                            <td class="fw-bold text-success tabular-nums" id="cell_tariff_dijkstra">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</td>
+                            <td class="tabular-nums" id="cell_lat_dijkstra">{{ dijkstra.total_latency }} ms</td>
+                            <td id="cell_hops_dijkstra"><span class="badge bg-success">{{ dijkstra.hops }} hops</span></td>
+                            <td class="fw-bold tabular-nums" id="cell_score_dijkstra">{{ dijkstra.weighted_score | default('0.00') }}</td>
                         </tr>
                         <tr id="row_greedy">
                             <td class="fw-bold text-primary">{{ greedy.algorithm }}</td>
-                            <td class="font-monospace text-muted">{{ greedy.path_display }}</td>
-                            <td class="fw-bold text-dark">₹{{ greedy.total_cost }}</td>
-                            <td>{{ greedy.total_latency }} ms</td>
-                            <td><span class="badge bg-secondary">{{ greedy.hops }} hops</span></td>
-                            <td class="fw-bold">{{ greedy.weighted_score | default('0.00') }}</td>
+                            <td class="font-monospace text-muted" style="font-size: 0.72rem;">{{ greedy.path_display }}</td>
+                            <td class="fw-bold text-dark tabular-nums" id="cell_tariff_greedy">₹{{ "{:,.2f}".format(greedy.total_cost) }}</td>
+                            <td class="tabular-nums" id="cell_lat_greedy">{{ greedy.total_latency }} ms</td>
+                            <td id="cell_hops_greedy"><span class="badge bg-secondary">{{ greedy.hops }} hops</span></td>
+                            <td class="fw-bold tabular-nums" id="cell_score_greedy">{{ greedy.weighted_score | default('0.00') }}</td>
                         </tr>
                         <tr id="row_bfs">
                             <td class="fw-bold text-secondary">{{ bfs.algorithm }}</td>
-                            <td class="font-monospace text-muted">{{ bfs.path_display }}</td>
-                            <td class="fw-bold text-dark">₹{{ bfs.total_cost }}</td>
-                            <td>{{ bfs.total_latency }} ms</td>
-                            <td><span class="badge bg-secondary">{{ bfs.hops }} hops</span></td>
-                            <td class="fw-bold">{{ bfs.weighted_score | default('0.00') }}</td>
+                            <td class="font-monospace text-muted" style="font-size: 0.72rem;">{{ bfs.path_display }}</td>
+                            <td class="fw-bold text-dark tabular-nums" id="cell_tariff_bfs">₹{{ "{:,.2f}".format(bfs.total_cost) }}</td>
+                            <td class="tabular-nums" id="cell_lat_bfs">{{ bfs.total_latency }} ms</td>
+                            <td id="cell_hops_bfs"><span class="badge bg-secondary">{{ bfs.hops }} hops</span></td>
+                            <td class="fw-bold tabular-nums" id="cell_score_bfs">{{ bfs.weighted_score | default('0.00') }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -98,30 +169,83 @@
         </div>
     </div>
 
+    <!-- Clearing Receipt -->
     <div class="col-lg-4">
         <div class="card shadow-sm p-4 bg-white rounded-4" style="border: 2px dashed #cbd5e1;">
-            <h5 class="fw-bold text-center mb-3">Clearing Receipt</h5>
-            <div class="d-flex justify-content-between small mb-2"><span>Amount Cleared:</span><strong>₹{{ "{:,.2f}".format(amount) }}</strong></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Payment Rail:</span><span class="badge bg-light text-dark border">{{ display_mode }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Selected Algorithm:</span><span class="badge bg-success" id="recAlgo">{{ dijkstra.algorithm }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Sender (S) Bank:</span><span class="fw-bold">{{ payer_bank }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Clearing Switch:</span><span class="fw-bold text-info">{{ switch_name }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Receiver (R) Bank:</span><span class="fw-bold text-success">{{ escrow_bank }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Total Network Fee:</span><span class="fw-bold text-success" id="recFee">₹{{ dijkstra.total_cost }}</span></div>
-            <div class="d-flex justify-content-between small mb-2"><span>Est. Latency &amp; Hops:</span><span class="fw-bold text-primary" id="recLatHops">{{ dijkstra.total_latency }} ms ({{ dijkstra.hops }} hops)</span></div>
-
-            <div class="p-2 my-2 bg-light rounded-3 border small">
-                <div class="d-flex justify-content-between"><span>Previous Balance:</span><span>₹{{ "{:,.2f}".format(prev_balance) }}</span></div>
-                <div class="d-flex justify-content-between text-danger"><span>Deducted (Amt + Fee):</span><span id="recDeducted">-₹{{ "{:,.2f}".format(amount + dijkstra.total_cost) }}</span></div>
-                <div class="d-flex justify-content-between fw-bold border-top pt-1 mt-1 text-success"><span>New Balance:</span><span id="recNewBal">₹{{ "{:,.2f}".format(new_balance) }}</span></div>
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px; font-size: 0.75rem;">
+                        <i class="bi bi-check-lg"></i>
+                    </span>
+                    <h6 class="fw-bold mb-0 text-uppercase" style="letter-spacing: 0.04em;">Clearing Receipt</h6>
+                </div>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">SUCCESS</span>
             </div>
 
-            <div class="font-monospace bg-light p-2 rounded small border text-success fw-semibold my-3 text-break" id="recPath" style="font-size: 0.72rem;">{{ dijkstra.path_display }}</div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Amount Cleared:</span>
+                <strong class="tabular-nums">₹{{ "{:,.2f}".format(amount) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Payment Rail:</span>
+                <span class="badge bg-light text-dark border">{{ display_mode }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Selected Algorithm:</span>
+                <span class="badge bg-success" id="recAlgo">{{ dijkstra.algorithm }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Sender (S) Bank:</span>
+                <span class="fw-bold">{{ payer_bank }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Clearing Switch:</span>
+                <span class="fw-bold text-info">{{ switch_name }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Receiver (R) Bank:</span>
+                <span class="fw-bold text-success">{{ escrow_bank }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Total Network Fee:</span>
+                <span class="fw-bold text-success tabular-nums" id="recFee">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Est. Latency &amp; Hops:</span>
+                <span class="fw-bold text-primary tabular-nums" id="recLatHops">{{ dijkstra.total_latency }} ms ({{ dijkstra.hops }} hops)</span>
+            </div>
+
+            <div class="p-2 my-2 bg-light rounded-3 border small">
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Previous Balance:</span>
+                    <span class="tabular-nums">₹{{ "{:,.2f}".format(prev_balance) }}</span>
+                </div>
+                <div class="d-flex justify-content-between text-danger">
+                    <span>Deducted (Amt + Fee):</span>
+                    <span class="tabular-nums" id="recDeducted">-₹{{ "{:,.2f}".format(amount + dijkstra.total_cost) }}</span>
+                </div>
+                <div class="d-flex justify-content-between fw-bold border-top pt-1 mt-1 text-success">
+                    <span>New Balance:</span>
+                    <span class="tabular-nums" id="recNewBal">₹{{ "{:,.2f}".format(new_balance) }}</span>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-start gap-2 bg-light p-2 rounded small border my-3">
+                <div class="font-monospace text-success fw-semibold flex-grow-1 text-break" id="recPath" style="font-size: 0.72rem;">
+                    {{ dijkstra.path_display }}
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="copyPathBtn" title="Copy route path" onclick="copyRoutePath()">
+                    <i class="bi bi-clipboard"></i>
+                </button>
+            </div>
+
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-outline-dark btn-sm flex-grow-1 py-2 fw-semibold" onclick="downloadDomPNG()">
                     <i class="bi bi-camera me-1"></i> Screenshot (PNG)
                 </button>
-                <a href="/checkout" class="btn btn-primary btn-sm py-2 px-3 fw-semibold">Gateway</a>
+                <a href="/checkout" class="btn btn-primary btn-sm py-2 px-3 fw-semibold">
+                    <i class="bi bi-arrow-left me-1"></i> Gateway
+                </a>
             </div>
         </div>
     </div>
@@ -156,6 +280,43 @@ let activePath = domAlgos.dijkstra.path || [];
 let currentSegIndex = 0;
 let segProgress = 0.0;
 
+function copyRoutePath() {
+    const txt = document.getElementById('recPath').innerText.trim();
+    navigator.clipboard.writeText(txt).then(() => {
+        const btn = document.getElementById('copyPathBtn');
+        btn.innerHTML = '<i class="bi bi-check-lg text-success"></i>';
+        setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1400);
+    });
+}
+
+function applyWinnerBadges() {
+    const keys = ['dijkstra', 'greedy', 'bfs'];
+    const minTariff = Math.min(...keys.map(k => Number(domAlgos[k].total_cost ?? Infinity)));
+    const minLat = Math.min(...keys.map(k => Number(domAlgos[k].total_latency ?? Infinity)));
+    const minHops = Math.min(...keys.map(k => Number(domAlgos[k].hops ?? Infinity)));
+    const minScore = Math.min(...keys.map(k => Number(domAlgos[k].weighted_score ?? Infinity)));
+
+    keys.forEach(k => {
+        const a = domAlgos[k];
+        if (Number(a.total_cost) === minTariff) {
+            document.getElementById('cell_tariff_' + k).insertAdjacentHTML('beforeend',
+                '<span class="win-badge bg-success-subtle text-success border border-success-subtle">Cheapest</span>');
+        }
+        if (Number(a.total_latency) === minLat) {
+            document.getElementById('cell_lat_' + k).insertAdjacentHTML('beforeend',
+                '<span class="win-badge bg-info-subtle text-primary border border-info-subtle">Fastest</span>');
+        }
+        if (Number(a.hops) === minHops) {
+            document.getElementById('cell_hops_' + k).insertAdjacentHTML('beforeend',
+                '<span class="win-badge bg-warning-subtle text-dark border border-warning-subtle">Fewest</span>');
+        }
+        if (Number(a.weighted_score) === minScore) {
+            document.getElementById('cell_score_' + k).insertAdjacentHTML('beforeend',
+                '<span class="win-badge bg-success-subtle text-success border border-success-subtle">Best</span>');
+        }
+    });
+}
+
 function switchDomAlgo(key) {
     currentDomKey = key;
     const res = domAlgos[key];
@@ -189,22 +350,23 @@ function switchDomAlgo(key) {
 }
 
 const nodes = {
-    "Customer":         { x: 130, y: 250, label: "Customer", code: "S" },
-    "SBI_Bank":         { x: 270, y: 130, label: "SBI",      code: "SBI" },
-    "HDFC_Bank":        { x: 440, y: 90,  label: "HDFC",     code: "HDFC" },
-    "ICICI_Bank":       { x: 610, y: 150, label: "ICICI",    code: "ICICI" },
-    "Razorpay_Gateway": { x: 395, y: 270, label: "Razorpay", code: "P" },
+    "Customer":         { x: 110, y: 250, label: "Customer", code: "S",     role: "Payer / Origin Endpoint" },
+    "SBI_Bank":         { x: 265, y: 120, label: "SBI",      code: "SBI",   role: "Commercial Clearing Bank" },
+    "HDFC_Bank":        { x: 435, y: 80,  label: "HDFC",     code: "HDFC",  role: "Commercial Clearing Bank" },
+    "ICICI_Bank":       { x: 605, y: 140, label: "ICICI",    code: "ICICI", role: "Commercial Clearing Bank" },
+    "Razorpay_Gateway": { x: 385, y: 260, label: "Razorpay", code: "P",     role: "Payment Aggregator Gateway" },
     [switchKey]:        {
-        x: 650,
-        y: 270,
+        x: 645,
+        y: 260,
         label: "{{ 'Card Rail' if mode == 'Card' else ('RBI Grid' if mode == 'Netbanking' else 'NPCI UPI') }}",
-        code: "{{ 'CARD' if mode == 'Card' else ('NEFT' if mode == 'Netbanking' else 'NPCI') }}"
+        code: "{{ 'CARD' if mode == 'Card' else ('NEFT' if mode == 'Netbanking' else 'NPCI') }}",
+        role: "{{ switch_name }}"
     },
-    "Kotak_Bank":       { x: 270, y: 390, label: "Kotak",    code: "KOTAK" },
-    "Axis_Bank":        { x: 420, y: 440, label: "Axis",     code: "AXIS" },
-    "Bank_of_Baroda":   { x: 580, y: 410, label: "BoB",      code: "BOB" },
-    "PNB_Bank":         { x: 700, y: 350, label: "PNB",      code: "PNB" },
-    "Merchant":         { x: 800, y: 280, label: "Merchant", code: "R" }
+    "Kotak_Bank":       { x: 265, y: 390, label: "Kotak",    code: "KOTAK", role: "Commercial Clearing Bank" },
+    "Axis_Bank":        { x: 420, y: 440, label: "Axis",     code: "AXIS",  role: "Commercial Clearing Bank" },
+    "Bank_of_Baroda":   { x: 580, y: 410, label: "BoB",      code: "BOB",   role: "Commercial Clearing Bank" },
+    "PNB_Bank":         { x: 705, y: 350, label: "PNB",      code: "PNB",   role: "Commercial Clearing Bank" },
+    "Merchant":         { x: 790, y: 265, label: "Merchant", code: "R",     role: "Receiver / Settlement Endpoint" }
 };
 
 const edges = [
@@ -228,7 +390,22 @@ const edges = [
 ];
 
 const canvas = document.getElementById("graphCanvas");
-let ctx = canvas ? canvas.getContext("2d") : null;
+const ctx = canvas ? canvas.getContext("2d") : null;
+const tooltip = document.getElementById("nodeTooltip");
+
+function drawRoundedRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r);
+    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+}
 
 function isPathEdge(u, v) {
     for (let i = 0; i < activePath.length - 1; i++) {
@@ -244,57 +421,112 @@ function hasEdge(u, v) {
 function getWeightDisplay(u, v) {
     const w = edgeWeights[`${u}___${v}`] || edgeWeights[`${v}___${u}`] || 0.15;
     const l = edgeLatencies[`${u}___${v}`] || edgeLatencies[`${v}___${u}`] || 8;
-    return `₹${Number(w).toFixed(2)}•${Math.round(l)}ms`;
+    return `₹${Number(w).toFixed(2)} • ${Math.round(l)}ms`;
+}
+
+function drawEdgePill(u, v, text, isCurrent) {
+    const dx = v.x - u.x, dy = v.y - u.y;
+    const len = Math.max(1, Math.hypot(dx, dy));
+    const nx = -dy / len, ny = dx / len;
+    const offset = isCurrent ? 14 : 0;
+    const midX = (u.x + v.x) / 2 + nx * offset;
+    const midY = (u.y + v.y) / 2 + ny * offset;
+
+    ctx.font = isCurrent ? "bold 7.5px monospace" : "6.5px monospace";
+    const tw = ctx.measureText(text).width + 10;
+    const th = 15;
+    drawRoundedRect(ctx, midX - tw / 2, midY - th / 2, tw, th, 7.5);
+    ctx.fillStyle = isCurrent ? "#ffffff" : "rgba(255,255,255,0.88)";
+    ctx.fill();
+    if (isCurrent) {
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
+    ctx.fillStyle = isCurrent ? "#047857" : "#94a3b8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, midX, midY);
 }
 
 function renderGraph() {
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Draw inactive edges first, then active green path edges
+    // Draw inactive edges first, then glowing active green path edges
     [false, true].forEach(activePass => {
         edges.forEach(e => {
             const isCurrent = isPathEdge(e.from, e.to);
             if (isCurrent !== activePass) return;
             const u = nodes[e.from], v = nodes[e.to];
             if (!u || !v) return;
-            ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(v.x, v.y);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(u.x, u.y);
+            ctx.lineTo(v.x, v.y);
             ctx.strokeStyle = isCurrent ? "#10b981" : "#e2e8f0";
-            ctx.lineWidth = isCurrent ? 4.0 : 1.5; ctx.stroke();
-            const midX = (u.x + v.x) / 2, midY = (u.y + v.y) / 2;
-            ctx.fillStyle = "#ffffff"; ctx.fillRect(midX - 28, midY - 8, 56, 16);
+            ctx.lineWidth = isCurrent ? 4.0 : 1.4;
             if (isCurrent) {
-                ctx.strokeStyle = "#10b981"; ctx.lineWidth = 1; ctx.strokeRect(midX - 28, midY - 8, 56, 16);
+                ctx.shadowColor = "rgba(16, 185, 129, 0.45)";
+                ctx.shadowBlur = 9;
             }
-            ctx.fillStyle = isCurrent ? "#059669" : "#64748b";
-            ctx.font = "bold 7.5px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.fillText(getWeightDisplay(e.from, e.to), midX, midY);
+            ctx.stroke();
+            ctx.restore();
+
+            if (isCurrent) {
+                drawEdgePill(u, v, getWeightDisplay(e.from, e.to), true);
+            }
         });
     });
 
-    // Render any consecutive path segment not already in static edges so the green line is continuous
+    // Draw any consecutive active segment missing from static edges
     for (let i = 0; i < activePath.length - 1; i++) {
         const uId = activePath[i], vId = activePath[i + 1];
         if (!hasEdge(uId, vId) && nodes[uId] && nodes[vId]) {
             const u = nodes[uId], v = nodes[vId];
-            ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(v.x, v.y);
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(u.x, u.y);
+            ctx.lineTo(v.x, v.y);
             ctx.strokeStyle = "#10b981";
-            ctx.lineWidth = 4.0; ctx.stroke();
+            ctx.lineWidth = 4.0;
+            ctx.shadowColor = "rgba(16, 185, 129, 0.45)";
+            ctx.shadowBlur = 9;
+            ctx.stroke();
+            ctx.restore();
+            drawEdgePill(u, v, getWeightDisplay(uId, vId), true);
         }
     }
 
+    // Draw nodes
     for (const key in nodes) {
         const n = nodes[key], inPath = activePath.includes(key);
-        ctx.beginPath(); ctx.arc(n.x, n.y, 22, 0, Math.PI * 2);
-        ctx.fillStyle = inPath ? "#ecfdf5" : "#ffffff"; ctx.fill();
-        ctx.lineWidth = inPath ? 3.0 : 1.8; ctx.strokeStyle = inPath ? "#10b981" : "#334155"; ctx.stroke();
-        ctx.fillStyle = inPath ? "#059669" : "#0f172a";
-        ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, 22, 0, Math.PI * 2);
+        ctx.fillStyle = inPath ? "#ecfdf5" : "#ffffff";
+        if (inPath) {
+            ctx.shadowColor = "rgba(16, 185, 129, 0.35)";
+            ctx.shadowBlur = 10;
+        }
+        ctx.fill();
+        ctx.lineWidth = inPath ? 3.0 : 1.8;
+        ctx.strokeStyle = inPath ? "#10b981" : "#334155";
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = inPath ? "#047857" : "#0f172a";
+        ctx.font = "bold 9.5px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
         ctx.fillText(n.code, n.x, n.y);
-        ctx.fillStyle = "#64748b"; ctx.font = "9px sans-serif"; ctx.fillText(n.label, n.x, n.y + 30);
+        ctx.fillStyle = inPath ? "#0f172a" : "#64748b";
+        ctx.font = inPath ? "bold 9px sans-serif" : "9px sans-serif";
+        ctx.fillText(n.label, n.x, n.y + 31);
     }
 
-    // Strict segment-by-segment animation along the green line only
+    // Segment-by-segment glowing packet animation along active green route
     if (activePath.length > 1) {
         const totalSegs = activePath.length - 1;
         if (currentSegIndex >= totalSegs) currentSegIndex = 0;
@@ -302,11 +534,9 @@ function renderGraph() {
         const u = nodes[activePath[currentSegIndex]];
         const v = nodes[activePath[currentSegIndex + 1]];
         if (u && v) {
-            const dx = v.x - u.x;
-            const dy = v.y - u.y;
+            const dx = v.x - u.x, dy = v.y - u.y;
             const dist = Math.max(1, Math.hypot(dx, dy));
-            const step = 3.2 / dist;
-            segProgress += step;
+            segProgress += 3.2 / dist;
 
             if (segProgress >= 1.0) {
                 segProgress = 0.0;
@@ -314,12 +544,63 @@ function renderGraph() {
             } else {
                 const px = u.x + dx * segProgress;
                 const py = u.y + dy * segProgress;
-                ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2);
-                ctx.fillStyle = "#10b981"; ctx.fill();
-                ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+                ctx.fillStyle = "#10b981";
+                ctx.shadowColor = "#10b981";
+                ctx.shadowBlur = 12;
+                ctx.fill();
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.restore();
             }
         }
     }
+}
+
+// Floating Node Hover Tooltip
+if (canvas) {
+    canvas.addEventListener('mousemove', (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const mx = (ev.clientX - rect.left) * scaleX;
+        const my = (ev.clientY - rect.top) * scaleY;
+
+        let hit = null, hitKey = null;
+        for (const key in nodes) {
+            const n = nodes[key];
+            if (Math.hypot(mx - n.x, my - n.y) <= 24) {
+                hit = n;
+                hitKey = key;
+                break;
+            }
+        }
+
+        if (hit) {
+            canvas.style.cursor = 'pointer';
+            tooltip.style.display = 'block';
+            tooltip.style.left = `${Math.min(rect.width - 200, (hit.x / scaleX) + 18)}px`;
+            tooltip.style.top = `${Math.max(8, (hit.y / scaleY) - 24)}px`;
+            const active = activePath.includes(hitKey);
+            tooltip.innerHTML = `
+                <div class="fw-bold text-dark mb-1">${hit.label} <span class="badge bg-light text-dark border ms-1">${hit.code}</span></div>
+                <div class="text-muted">${hit.role}</div>
+                <div class="small mt-1 ${active ? 'text-success fw-semibold' : 'text-secondary'}">
+                    ${active ? '● Active Optimal Route Node' : '○ Alternate Evaluated Node'}
+                </div>
+            `;
+        } else {
+            canvas.style.cursor = 'default';
+            tooltip.style.display = 'none';
+        }
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+        tooltip.style.display = 'none';
+    });
 }
 
 function replayAnimation() {
@@ -346,7 +627,11 @@ function downloadDomPNG() {
     link.href = c.toDataURL("image/png");
     link.click();
 }
-window.addEventListener("DOMContentLoaded", () => setInterval(renderGraph, 25));
+
+window.addEventListener("DOMContentLoaded", () => {
+    applyWinnerBadges();
+    setInterval(renderGraph, 25);
+});
 </script>
 {% endif %}
 {% endblock %}
