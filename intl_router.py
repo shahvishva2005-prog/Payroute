@@ -14,7 +14,6 @@ COUNTRIES = [
 
 COUNTRY_MAP = {c["code"]: c for c in COUNTRIES}
 
-# Indicative FX rates relative to 1 INR
 INR_TO_CCY = {
     "INR": 1.0,
     "USD": 0.0119,
@@ -95,14 +94,6 @@ def _format_latency(seconds: float) -> str:
 
 
 def _build_provider_graph(code: str, src_country: dict, dst_country: dict, src_ccy: str):
-    """
-    Constructs a directed multi-hop graph for each provider where:
-      - BFS takes the direct shortcut (fewest hops, higher total fee/latency)
-      - Dijkstra takes the optimal intermediary path (lowest total cost)
-      - Greedy falls for a cheap first hop into a costly second hop
-    All base edge tariffs are defined in INR and converted to src_ccy.
-    """
-    # Scale factors per provider (cost_mult, latency_sec_mult)
     scales = {
         "WISE": (1.0, 1.0),
         "REMITLY": (1.35, 1.8),
@@ -131,25 +122,18 @@ def _build_provider_graph(code: str, src_country: dict, dst_country: dict, src_c
     }
 
     raw_edges = [
-        # Entry
         ("SENDER", "FROM", 30.0, 6.0),
-
         # Greedy trap branch (cheap leg 1, expensive leg 2)
-        ("FROM", "ALT_GATE", 25.0, 7.0),       # Greedy grabs this cheap next hop
-        ("ALT_GATE", "HUB", 210.0, 42.0),      # Total: 235 INR, 49s
-
-        # Dijkstra optimal branch (moderate leg 1, cheap leg 2)
+        ("FROM", "ALT_GATE", 25.0, 7.0),
+        ("ALT_GATE", "HUB", 210.0, 42.0),
+        # Dijkstra optimal branch
         ("FROM", "FUND", 45.0, 10.0),
-        ("FUND", "HUB", 75.0, 14.0),           # Total: 120 INR, 24s
-
-        # BFS shortcut (skips PART -> fewer hops, but higher fee & latency)
+        ("FUND", "HUB", 75.0, 14.0),
+        # BFS shortcut (skips PART -> fewer hops, higher fee & latency)
         ("HUB", "CLR", 195.0, 45.0),
-
-        # Dijkstra optimal payout branch (extra hop through PART, cheaper total)
+        # Dijkstra optimal payout branch
         ("HUB", "PART", 55.0, 11.0),
-        ("PART", "CLR", 65.0, 12.0),           # Total: 120 INR, 23s
-
-        # Exit
+        ("PART", "CLR", 65.0, 12.0),
         ("CLR", "DEST", 35.0, 8.0),
     ]
 
@@ -204,8 +188,10 @@ def _summarize(name: str, path: list[str], adj: dict, nodes: dict) -> dict:
         "total_tariff_src": round(t_src, 2),
         "total_tariff_inr": round(t_inr, 2),
         "total_latency_sec": round(lat, 1),
+        "total_latency_min": round(lat / 60.0, 2),
         "latency_display": _format_latency(lat),
         "hops": max(0, len(path) - 1),
+        "success": bool(path),
     }
 
 
@@ -255,10 +241,12 @@ def _bfs(adj: dict, start: str, goal: str) -> list[str]:
     return []
 
 
-def compute_international_routes(form) -> dict:
+def compute_international_routes(form, custom_weights: dict | None = None) -> dict:
     src_code = form.get("src_country", "IN")
     dst_code = form.get("dst_country", "US")
     selected_provider = form.get("provider", "WISE")
+    if selected_provider == "TRADITIONAL":
+        selected_provider = "SWIFT"
     objective = (form.get("objective", "balanced") or "balanced").lower()
     if objective not in OBJECTIVE_WEIGHTS:
         objective = "balanced"
@@ -270,9 +258,9 @@ def compute_international_routes(form) -> dict:
 
     src_country = COUNTRY_MAP.get(src_code, COUNTRIES[0])
     dst_country = COUNTRY_MAP.get(dst_code, COUNTRIES[1])
-    src_ccy = src_country["currency"]
-    dst_ccy = dst_country["currency"]
-    weights = OBJECTIVE_WEIGHTS[objective]
+    src_ccy = form.get("src_currency") or src_country["currency"]
+    dst_ccy = form.get("dst_currency") or dst_country["currency"]
+    weights = custom_weights or OBJECTIVE_WEIGHTS[objective]
 
     if selected_provider not in PROVIDERS:
         selected_provider = "WISE"
@@ -292,8 +280,7 @@ def compute_international_routes(form) -> dict:
             "greedy": _summarize("Greedy (Local-First)", g_path, adj, nodes),
             "bfs": _summarize("BFS (Min-Hop Queue)", b_path, adj, nodes),
         }
-        for a in algos.values():
-            all_algos_flat.append(a)
+        all_algos_flat.extend(algos.values())
 
         mid_fx = _convert(1.0, src_ccy, dst_ccy)
         fx_rate = round(mid_fx * (1.0 - meta["fx_spread"]), 4)
@@ -306,8 +293,8 @@ def compute_international_routes(form) -> dict:
             "architecture": meta["architecture"],
             "supported": meta["supported"],
             "availability_note": meta["availability_note"],
-            "swift_standard": meta["swift_standard"],
-            "charge_bearer": meta["charge_bearer"],
+            "swift_standard": form.get("swift_standard") or meta["swift_standard"],
+            "charge_bearer": form.get("charge_bearer") or meta["charge_bearer"],
             "fx_rate": fx_rate,
             "sender_fee_src": sender_fee_src,
             "estimated_recipient_amount": round(net_src * fx_rate, 2),
@@ -316,7 +303,6 @@ def compute_international_routes(form) -> dict:
             "algorithms": algos,
         }
 
-    # Normalize weighted scores across all providers/algorithms
     max_t = max(a["total_tariff_src"] for a in all_algos_flat) or 1.0
     max_l = max(a["total_latency_sec"] for a in all_algos_flat) or 1.0
     max_h = max(a["hops"] for a in all_algos_flat) or 1.0
@@ -324,15 +310,17 @@ def compute_international_routes(form) -> dict:
     for p in providers_out.values():
         for a in p["algorithms"].values():
             a["weighted_score"] = round(
-                weights["tariff"] * (a["total_tariff_src"] / max_t)
-                + weights["latency"] * (a["total_latency_sec"] / max_l)
-                + weights["hops"] * (a["hops"] / max_h),
+                weights.get("tariff", 0.45) * (a["total_tariff_src"] / max_t)
+                + weights.get("latency", 0.40) * (a["total_latency_sec"] / max_l)
+                + weights.get("hops", 0.15) * (a["hops"] / max_h),
                 4,
             )
         p["weighted_score"] = p["algorithms"]["dijkstra"]["weighted_score"]
 
-    # Summary winners
-    plist = list(providers_out.values())
+    # Alias SWIFT under TRADITIONAL so app.py Economy/SWIFT lookups work seamlessly
+    providers_out["TRADITIONAL"] = providers_out["SWIFT"]
+
+    plist = [providers_out[k] for k in ("WISE", "REMITLY", "WESTERN_UNION", "SWIFT")]
     cheapest = min(plist, key=lambda p: p["algorithms"]["dijkstra"]["total_tariff_src"])["provider_name"]
     fastest = min(plist, key=lambda p: p["algorithms"]["dijkstra"]["total_latency_sec"])["provider_name"]
     min_hops = min(plist, key=lambda p: p["algorithms"]["dijkstra"]["hops"])["provider_name"]
@@ -341,38 +329,53 @@ def compute_international_routes(form) -> dict:
     sel_data = providers_out[selected_provider]
     best_algo = min(sel_data["algorithms"].values(), key=lambda a: a["weighted_score"])["algorithm"]
 
-    wallet_currency = "INR"
-    new_balance_wallet = round(max(0.0, 10_000_000.0 - _convert(amount + sel_data["sender_fee_src"], src_ccy, "INR")), 2)
-
-    run_info = {
-        "src_country": src_country,
-        "dst_country": dst_country,
-        "src_currency": src_ccy,
-        "dst_currency": dst_ccy,
-        "amount": round(amount, 2),
-        "objective": objective,
-        "weights": weights,
-        "selected_provider": selected_provider,
-    }
-    summary = {
-        "cheapest": cheapest,
-        "fastest": fastest,
-        "min_hops": min_hops,
-        "best_overall": best_overall,
-        "best_algorithm": best_algo,
-    }
-
     return {
         "provider_data": sel_data,
         "providers": providers_out,
-        "run": run_info,
-        "summary": summary,
-        "src_country": src_country,
-        "dst_country": dst_country,
-        "src_currency": src_ccy,
-        "dst_currency": dst_ccy,
-        "amount": round(amount, 2),
-        "objective": objective,
-        "wallet_currency": wallet_currency,
-        "new_balance_wallet": new_balance_wallet,
+        "run": {
+            "src_country": src_country,
+            "dst_country": dst_country,
+            "src_currency": src_ccy,
+            "dst_currency": dst_ccy,
+            "amount": round(amount, 2),
+            "objective": objective,
+            "weights": weights,
+            "selected_provider": selected_provider,
+        },
+        "summary": {
+            "cheapest": cheapest,
+            "fastest": fastest,
+            "min_hops": min_hops,
+            "best_overall": best_overall,
+            "best_algorithm": best_algo,
+        },
     }
+
+
+class CrossBorderNetworkGraph:
+    def __init__(
+        self,
+        src_code: str,
+        dst_code: str,
+        amount: float,
+        src_currency: str,
+        dst_currency: str,
+        objective: str = "balanced",
+        weights: dict | None = None,
+        swift_standard: str = "ISO20022",
+        charge_bearer: str = "SHA",
+    ):
+        self.form_data = {
+            "src_country": src_code,
+            "dst_country": dst_code,
+            "amount": amount,
+            "src_currency": src_currency,
+            "dst_currency": dst_currency,
+            "objective": objective,
+            "swift_standard": swift_standard,
+            "charge_bearer": charge_bearer,
+        }
+        self.weights = weights
+
+    def evaluate_all_providers(self) -> dict:
+        return compute_international_routes(self.form_data, custom_weights=self.weights)["providers"]
