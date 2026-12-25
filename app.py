@@ -54,6 +54,7 @@ def checkout():
     return render_template(
         "checkout.html",
         banks=BANK_NODES,
+        balance=session["wallet_balance"],
         wallet_balance=session["wallet_balance"],
     )
 
