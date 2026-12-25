@@ -298,7 +298,7 @@ function renderGraph() {
         ctx.fillText(n.sub, n.x, n.y + 41);
     }
 
-    // Strict segment-by-segment traversal along verified green edges only (no jumping)
+    // Strict segment-by-segment traversal along verified green edges only
     if (activePath.length > 1) {
         const totalSegs = activePath.length - 1;
         if (currentSegIndex >= totalSegs) currentSegIndex = 0;
@@ -312,7 +312,7 @@ function renderGraph() {
             const dx = v.x - u.x;
             const dy = v.y - u.y;
             const dist = Math.max(1, Math.hypot(dx, dy));
-            const step = 3.2 / dist; // constant speed along each green line segment
+            const step = 3.2 / dist;
             segProgress += step;
 
             if (segProgress >= 1.0) {
