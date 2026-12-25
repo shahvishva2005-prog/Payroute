@@ -1,5 +1,5 @@
 import heapq
-import time
+import random
 from collections import deque
 from countries_data import (
     COUNTRY_MAP,
@@ -11,10 +11,8 @@ from countries_data import (
 
 
 def format_latency_human(minutes: float) -> str:
-    if abs(minutes - 1.0) < 0.05:
-        return "60 sec (1 min)"
-    if minutes < 1.0:
-        return f"{int(round(minutes * 60))} sec"
+    if minutes < 2.0:
+        return f"{max(1, int(round(minutes * 60)))} sec"
     if minutes >= 60:
         hrs = minutes / 60.0
         return f"{hrs:.1f} hrs" if hrs % 1 else f"{int(hrs)} hrs"
@@ -79,7 +77,7 @@ class CrossBorderNetworkGraph:
                 "from": u,
                 "to": v,
                 "tariff": round(float(tariff_inr), 2),
-                "latency": round(float(latency_min), 2),
+                "latency": round(float(latency_min), 4),
                 "note": channel_note,
             })
 
@@ -134,21 +132,24 @@ class CrossBorderNetworkGraph:
             add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 690, 245, "rail")
             add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 775, 245, "bank")
 
-            # Primary 7-hop Wise route: total latency = 1.00 min = 60 seconds
-            add_edge("SENDER", "ORIGIN_BANK", 30 * s, 0.10, "Funding Initiation")
-            add_edge("ORIGIN_BANK", "LOCAL_COLL", 45 * s, 0.15, self.src_rail["short"])
-            add_edge("LOCAL_COLL", "WISE_HUB", 95 * s, 0.20, "Wise Local Collection")
-            add_edge("WISE_HUB", "PAYOUT_PARTNER", 85 * s, 0.20, "FX Conversion + AML")
-            add_edge("PAYOUT_PARTNER", "LOCAL_PAYOUT", 50 * s, 0.15, self.dst_rail["short"])
-            add_edge("LOCAL_PAYOUT", "DEST_BANK", 30 * s, 0.10, "Local Clearing")
-            add_edge("DEST_BANK", "RECEIVER", 15 * s, 0.10, "Account Credit")
+            def w_lat(base_min: float) -> float:
+                return round(base_min * random.uniform(0.6, 1.6), 4)
+
+            # Primary 7-hop Wise route (dynamic ~36-96 sec total, never fixed at 60 sec)
+            add_edge("SENDER", "ORIGIN_BANK", 30 * s, w_lat(0.10), "Funding Initiation")
+            add_edge("ORIGIN_BANK", "LOCAL_COLL", 45 * s, w_lat(0.15), self.src_rail["short"])
+            add_edge("LOCAL_COLL", "WISE_HUB", 95 * s, w_lat(0.20), "Wise Local Collection")
+            add_edge("WISE_HUB", "PAYOUT_PARTNER", 85 * s, w_lat(0.20), "FX Conversion + AML")
+            add_edge("PAYOUT_PARTNER", "LOCAL_PAYOUT", 50 * s, w_lat(0.15), self.dst_rail["short"])
+            add_edge("LOCAL_PAYOUT", "DEST_BANK", 30 * s, w_lat(0.10), "Local Clearing")
+            add_edge("DEST_BANK", "RECEIVER", 15 * s, w_lat(0.10), "Account Credit")
 
             # Greedy Local-First branch via Card Rail (no direct jump)
-            add_edge("ORIGIN_BANK", "ALT_CARD_RAIL", 25 * s, 0.25, "Card Pull")
-            add_edge("ALT_CARD_RAIL", "WISE_HUB", 160 * s, 0.35, "Interchange Pull")
+            add_edge("ORIGIN_BANK", "ALT_CARD_RAIL", 25 * s, w_lat(0.25), "Card Pull")
+            add_edge("ALT_CARD_RAIL", "WISE_HUB", 160 * s, w_lat(0.35), "Interchange Pull")
 
             # BFS fewer-hop branch via WISE_HUB -> LOCAL_PAYOUT -> DEST_BANK (no direct jump)
-            add_edge("WISE_HUB", "LOCAL_PAYOUT", 190 * s, 0.35, "Direct Rail Clearing")
+            add_edge("WISE_HUB", "LOCAL_PAYOUT", 190 * s, w_lat(0.35), "Direct Rail Clearing")
 
         elif provider_code == "REMITLY":
             add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 180, 245, "bank")
@@ -214,7 +215,6 @@ class CrossBorderNetworkGraph:
         self,
         path: list,
         adj: dict,
-        exec_us: float,
         visited_count: int,
         algo_name: str,
         provider_code: str = "",
@@ -230,7 +230,6 @@ class CrossBorderNetworkGraph:
                 "total_latency_min": 0.0,
                 "latency_display": "N/A",
                 "hops": 0,
-                "exec_time_us": round(exec_us, 2),
                 "visited_nodes": visited_count,
             }
 
@@ -256,12 +255,10 @@ class CrossBorderNetworkGraph:
             "total_latency_min": round(total_latency, 2),
             "latency_display": format_latency_human(total_latency),
             "hops": len(path) - 1,
-            "exec_time_us": round(exec_us, 2),
             "visited_nodes": visited_count,
         }
 
     def run_dijkstra(self, adj: dict, provider_code: str = "") -> dict:
-        t0 = time.perf_counter()
         pq = [(0.0, "SENDER", ["SENDER"])]
         best = {"SENDER": 0.0}
         visited = 0
@@ -284,15 +281,13 @@ class CrossBorderNetworkGraph:
                     best[v] = nc
                     heapq.heappush(pq, (nc, v, path + [v]))
 
-        elapsed_us = (time.perf_counter() - t0) * 1_000_000
         return self._summarize_path(
-            final_path, adj, elapsed_us, visited,
+            final_path, adj, visited,
             "Dijkstra (Global Optimal)",
             provider_code=provider_code,
         )
 
     def run_greedy(self, adj: dict, provider_code: str = "") -> dict:
-        t0 = time.perf_counter()
         curr = "SENDER"
         path = ["SENDER"]
         visited = 1
@@ -307,15 +302,13 @@ class CrossBorderNetworkGraph:
             path.append(curr)
             visited += 1
 
-        elapsed_us = (time.perf_counter() - t0) * 1_000_000
         return self._summarize_path(
-            path, adj, elapsed_us, visited,
+            path, adj, visited,
             "Greedy (Local-First)",
             provider_code=provider_code,
         )
 
     def run_bfs(self, adj: dict, provider_code: str = "") -> dict:
-        t0 = time.perf_counter()
         queue = deque([("SENDER", ["SENDER"])])
         seen = {"SENDER"}
         visited = 0
@@ -333,9 +326,8 @@ class CrossBorderNetworkGraph:
                     seen.add(v)
                     queue.append((v, path + [v]))
 
-        elapsed_us = (time.perf_counter() - t0) * 1_000_000
         return self._summarize_path(
-            final_path, adj, elapsed_us, visited,
+            final_path, adj, visited,
             "BFS (Min-Hop Queue)",
             provider_code=provider_code,
         )
