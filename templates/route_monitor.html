@@ -65,7 +65,7 @@
                             <th>Latency</th>
                             <th>Hops</th>
                             <th>Weighted Score</th>
-                            <th>Exec Time &amp; Complexity</th>
+                            <th>Exec Time</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -76,7 +76,7 @@
                             <td>{{ dijkstra.total_latency }} ms</td>
                             <td><span class="badge bg-success">{{ dijkstra.hops }} hops</span></td>
                             <td class="fw-bold">{{ dijkstra.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ dijkstra.exec_time_us | default(0) }} µs &bull; {{ dijkstra.complexity | default('O((V+E)logV)') }}</td>
+                            <td class="font-monospace">{{ dijkstra.exec_time_us | default(0) }} µs</td>
                         </tr>
                         <tr id="row_greedy">
                             <td class="fw-bold text-primary">{{ greedy.algorithm }}</td>
@@ -85,7 +85,7 @@
                             <td>{{ greedy.total_latency }} ms</td>
                             <td><span class="badge bg-secondary">{{ greedy.hops }} hops</span></td>
                             <td class="fw-bold">{{ greedy.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ greedy.exec_time_us | default(0) }} µs &bull; {{ greedy.complexity | default('O(V·d)') }}</td>
+                            <td class="font-monospace">{{ greedy.exec_time_us | default(0) }} µs</td>
                         </tr>
                         <tr id="row_bfs">
                             <td class="fw-bold text-secondary">{{ bfs.algorithm }}</td>
@@ -94,7 +94,7 @@
                             <td>{{ bfs.total_latency }} ms</td>
                             <td><span class="badge bg-secondary">{{ bfs.hops }} hops</span></td>
                             <td class="fw-bold">{{ bfs.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ bfs.exec_time_us | default(0) }} µs &bull; {{ bfs.complexity | default('O(V+E)') }}</td>
+                            <td class="font-monospace">{{ bfs.exec_time_us | default(0) }} µs</td>
                         </tr>
                     </tbody>
                 </table>
@@ -276,7 +276,7 @@ function renderGraph() {
         });
     });
 
-    // Also render any consecutive path segment not already in static edges so green line is always 100% continuous
+    // Render any consecutive path segment not already in static edges so the green line is continuous
     for (let i = 0; i < activePath.length - 1; i++) {
         const uId = activePath[i], vId = activePath[i + 1];
         if (!hasEdge(uId, vId) && nodes[uId] && nodes[vId]) {
@@ -298,7 +298,7 @@ function renderGraph() {
         ctx.fillStyle = "#64748b"; ctx.font = "9px sans-serif"; ctx.fillText(n.label, n.x, n.y + 30);
     }
 
-    // Strict segment-by-segment animation along the green line only (never jumps across nodes)
+    // Strict segment-by-segment animation along the green line only
     if (activePath.length > 1) {
         const totalSegs = activePath.length - 1;
         if (currentSegIndex >= totalSegs) currentSegIndex = 0;
