@@ -5,6 +5,65 @@
 {% set transit_switch = 'Card Switch' if mode == 'Card' else ('RBI NEFT Grid' if mode == 'Netbanking' else 'NPCI UPI Switch') %}
 
 <style>
+    .pr-stepper {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.85rem;
+        padding: 0.75rem 1.25rem;
+        margin-bottom: 1.25rem;
+        gap: 0.6rem;
+        overflow-x: auto;
+    }
+    .pr-step {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #94a3b8;
+        white-space: nowrap;
+    }
+    .pr-step .pr-circle {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.72rem;
+        font-weight: 700;
+        background: #e2e8f0;
+        color: #64748b;
+    }
+    .pr-step.done, .pr-step.active { color: #0f172a; }
+    .pr-step.done .pr-circle { background: #10b981; color: #ffffff; }
+    .pr-step.active .pr-circle {
+        background: #10b981;
+        color: #ffffff;
+        box-shadow: 0 0 0 3px #d1fae5;
+    }
+    .pr-arrow {
+        color: #94a3b8;
+        font-size: 0.85rem;
+        flex-shrink: 0;
+    }
+    .kpi-pill {
+        border-radius: 0.75rem;
+        padding: 0.5rem 1rem;
+        min-width: 145px;
+        text-align: left;
+    }
+    .kpi-pill.green {
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+    }
+    .kpi-pill.blue {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+    }
     .graph-legend {
         display: flex;
         flex-wrap: wrap;
@@ -45,8 +104,13 @@
         padding: 0.6rem 0.85rem;
         box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
         font-size: 0.76rem;
-        min-width: 185px;
+        min-width: 195px;
         z-index: 20;
+    }
+    .receipt-card {
+        background: #f0fdf4;
+        border: 1.5px dashed #6ee7b7;
+        border-radius: 1rem;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .win-badge {
@@ -59,35 +123,47 @@
     }
 </style>
 
+{% if status == 'SUCCESS' %}
+<!-- 4-Step Progress Bar -->
+<div class="pr-stepper shadow-sm">
+    <div class="pr-step done"><span class="pr-circle"><i class="bi bi-check-lg"></i></span> Payer Bank</div>
+    <i class="bi bi-arrow-right pr-arrow"></i>
+    <div class="pr-step done"><span class="pr-circle"><i class="bi bi-check-lg"></i></span> Collection Switch</div>
+    <i class="bi bi-arrow-right pr-arrow"></i>
+    <div class="pr-step active">
+        <span class="pr-circle">3</span> Route Evaluation
+        <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.62rem;">LIVE MONITOR</span>
+    </div>
+    <i class="bi bi-arrow-right pr-arrow"></i>
+    <div class="pr-step"><span class="pr-circle">4</span> Settlement Complete</div>
+</div>
+
 <div class="row g-4">
-    {% if status == 'SUCCESS' %}
-    <!-- Top Header Bar -->
+    <!-- Top Header & Tinted KPI Pills -->
     <div class="col-12">
-        <div class="card border-0 shadow-sm px-4 py-3 bg-white rounded-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <h5 class="fw-bold mb-0 text-dark">MULTI-HOP GRAPH ROUTING MONITOR</h5>
-                        <span class="badge bg-success px-2 py-1">{{ display_mode | upper }} RAIL TARIFFS</span>
-                        <span class="badge bg-primary-subtle text-primary border px-2 py-1">OBJECTIVE: {{ (objective | default('balanced')) | upper }}</span>
-                    </div>
-                    <small class="text-muted">Topology: Planar Diamond Graph &bull; S &rarr; P &rarr; Payer &rarr; {{ transit_switch }} &rarr; Escrow &rarr; R</small>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h4 class="fw-bold mb-0 text-dark" style="letter-spacing: -0.01em;">MULTI-HOP GRAPH ROUTING MONITOR</h4>
+                    <span class="badge bg-success px-2 py-1">{{ display_mode | upper }} RAIL TARIFFS</span>
+                    <span class="badge bg-primary px-2 py-1">OBJECTIVE: {{ (objective | default('balanced')) | upper }}</span>
                 </div>
-                <div class="d-flex gap-3">
-                    <div class="border rounded-3 px-3 py-2 bg-light text-center">
-                        <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">REMAINING BALANCE</small>
-                        <span class="fw-bold text-success fs-6 tabular-nums" id="topBalBadge">₹{{ "{:,.2f}".format(new_balance) }}</span>
-                    </div>
-                    <div class="border rounded-3 px-3 py-2 bg-light text-center">
-                        <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">ACTIVE NETWORK FEE</small>
-                        <span class="fw-bold text-primary fs-6 tabular-nums" id="topFeeBadge">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</span>
-                    </div>
+                <small class="text-muted">Topology: Planar Diamond Graph &bull; S &rarr; P &rarr; Payer &rarr; {{ transit_switch }} &rarr; Escrow &rarr; R</small>
+            </div>
+            <div class="d-flex gap-2">
+                <div class="kpi-pill green">
+                    <small class="text-muted d-block fw-bold" style="font-size: 0.62rem; letter-spacing: 0.03em;">REMAINING BALANCE:</small>
+                    <span class="fw-bold text-success fs-6 tabular-nums" id="topBalBadge">₹{{ "{:,.2f}".format(new_balance) }}</span>
+                </div>
+                <div class="kpi-pill blue">
+                    <small class="text-muted d-block fw-bold" style="font-size: 0.62rem; letter-spacing: 0.03em;">ACTIVE NETWORK FEE:</small>
+                    <span class="fw-bold text-primary fs-6 tabular-nums" id="topFeeBadge">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</span>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Graph Canvas & Comparison Table -->
+    <!-- Left Column: Graph Canvas & Algorithm Comparison Table -->
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm bg-white mb-4 rounded-4">
             <div class="p-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
@@ -97,7 +173,7 @@
                 <div class="d-flex gap-2 align-items-center">
                     <div class="btn-group btn-group-sm" role="group" aria-label="Domestic Algorithm Switcher">
                         <button type="button" class="btn btn-success fw-bold" id="btn_dijkstra" onclick="switchDomAlgo('dijkstra')">Dijkstra</button>
-                        <button type="button" class="btn btn-outline-primary fw-bold" id="btn_greedy" onclick="switchDomAlgo('greedy')">Greedy</button>
+                        <button type="button" class="btn btn-outline-secondary fw-bold" id="btn_greedy" onclick="switchDomAlgo('greedy')">Greedy</button>
                         <button type="button" class="btn btn-outline-secondary fw-bold" id="btn_bfs" onclick="switchDomAlgo('bfs')">BFS</button>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-dark py-1 px-2" onclick="replayAnimation()">
@@ -109,19 +185,19 @@
             <!-- Compact Legend Bar -->
             <div class="graph-legend mt-3">
                 <span><span class="legend-dot" style="background: #10b981;"></span>Optimal Path (Emerald)</span>
-                <span><span class="legend-line" style="background: #e2e8f0;"></span>Inactive Edge (Gray)</span>
-                <span><span class="legend-dot" style="background: #34d399; box-shadow: 0 0 6px #10b981;"></span>Live Settlement Packet</span>
-                <span><i class="bi bi-cursor text-muted me-1"></i>Hover any node for details</span>
+                <span><span class="legend-line" style="background: #cbd5e1;"></span>Inactive Edge (Gray)</span>
+                <span><span class="legend-dot" style="background: #34d399; box-shadow: 0 0 6px #10b981;"></span>Live Settlement Packet (Pulse)</span>
+                <span><i class="bi bi-info-circle text-muted me-1"></i>Hover node for details</span>
             </div>
 
             <div class="text-center graph-canvas-wrap">
-                <canvas id="graphCanvas" width="840" height="500" style="width: 100%; max-width: 840px; height: auto;"></canvas>
+                <canvas id="graphCanvas" width="840" height="470" style="width: 100%; max-width: 840px; height: auto;"></canvas>
                 <div id="nodeTooltip" class="node-tooltip text-start"></div>
             </div>
         </div>
 
         <!-- Algorithm Comparison Table (No Exec Time / Complexity Columns) -->
-        <div class="card border-0 shadow-sm bg-white p-3 rounded-4 mb-4">
+        <div class="card border-0 shadow-sm bg-white p-3 rounded-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h6 class="fw-bold mb-0">Routing Algorithm Comparison (Evaluated on Same Graph)</h6>
                 <span class="badge bg-info-subtle text-dark border">INR (₹) Scale</span>
@@ -169,73 +245,76 @@
         </div>
     </div>
 
-    <!-- Clearing Receipt -->
-    <div class="col-lg-4">
-        <div class="card shadow-sm p-4 bg-white rounded-4" style="border: 2px dashed #cbd5e1;">
-            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px; font-size: 0.75rem;">
-                        <i class="bi bi-check-lg"></i>
-                    </span>
-                    <h6 class="fw-bold mb-0 text-uppercase" style="letter-spacing: 0.04em;">Clearing Receipt</h6>
-                </div>
-                <span class="badge bg-success-subtle text-success border border-success-subtle">SUCCESS</span>
+    <!-- Right Column: Clearing Receipt Card + Balance Summary Card -->
+    <div class="col-lg-4 d-flex flex-column gap-3">
+        <!-- Dashed Emerald Clearing Receipt Card -->
+        <div class="receipt-card shadow-sm p-4">
+            <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-success-subtle">
+                <span class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center" style="width: 22px; height: 22px; font-size: 0.72rem;">
+                    <i class="bi bi-check-lg"></i>
+                </span>
+                <h6 class="fw-bold mb-0 text-uppercase text-dark" style="letter-spacing: 0.04em;">
+                    Clearing Receipt &bull; <span class="text-success">SUCCESS</span>
+                </h6>
             </div>
 
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Amount Cleared:</span>
-                <strong class="tabular-nums">₹{{ "{:,.2f}".format(amount) }}</strong>
+                <span class="text-muted">Amount Cleared</span>
+                <strong class="tabular-nums text-dark">₹{{ "{:,.2f}".format(amount) }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Payment Rail:</span>
-                <span class="badge bg-light text-dark border">{{ display_mode }}</span>
+                <span class="text-muted">Payment Rail</span>
+                <strong class="text-dark">{{ display_mode }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Selected Algorithm:</span>
-                <span class="badge bg-success" id="recAlgo">{{ dijkstra.algorithm }}</span>
+                <span class="text-muted">Selected Algorithm</span>
+                <strong class="text-dark" id="recAlgo">{{ dijkstra.algorithm }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Sender (S) Bank:</span>
-                <span class="fw-bold">{{ payer_bank }}</span>
+                <span class="text-muted">Sender Bank</span>
+                <strong class="text-dark">{{ payer_bank }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Clearing Switch:</span>
-                <span class="fw-bold text-info">{{ switch_name }}</span>
+                <span class="text-muted">Clearing Switch</span>
+                <strong class="text-dark">{{ switch_name }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Receiver (R) Bank:</span>
-                <span class="fw-bold text-success">{{ escrow_bank }}</span>
+                <span class="text-muted">Receiver Bank</span>
+                <strong class="text-dark">{{ escrow_bank }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Total Network Fee:</span>
-                <span class="fw-bold text-success tabular-nums" id="recFee">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</span>
+                <span class="text-muted">Total Network Fee</span>
+                <strong class="text-success tabular-nums" id="recFee">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between small mb-0">
+                <span class="text-muted">Est. Latency &amp; Hops</span>
+                <strong class="text-dark tabular-nums" id="recLatHops">{{ dijkstra.total_latency }} ms ({{ dijkstra.hops }} hops)</strong>
+            </div>
+        </div>
+
+        <!-- Separate Balance Summary & Actions Card -->
+        <div class="card border-0 shadow-sm bg-white p-4 rounded-4">
+            <h6 class="fw-bold text-dark mb-3">Balance Summary</h6>
+
+            <div class="d-flex justify-content-between small mb-2">
+                <span class="text-muted">Previous Balance</span>
+                <strong class="tabular-nums text-dark">₹{{ "{:,.2f}".format(prev_balance) }}</strong>
             </div>
             <div class="d-flex justify-content-between small mb-2">
-                <span class="text-muted">Est. Latency &amp; Hops:</span>
-                <span class="fw-bold text-primary tabular-nums" id="recLatHops">{{ dijkstra.total_latency }} ms ({{ dijkstra.hops }} hops)</span>
+                <span class="text-muted">Deducted (Amt + Fee)</span>
+                <strong class="tabular-nums text-danger" id="recDeducted">-₹{{ "{:,.2f}".format(amount + dijkstra.total_cost) }}</strong>
+            </div>
+            <div class="d-flex justify-content-between border-top pt-2 mt-2 mb-3">
+                <span class="fw-bold text-dark small">New Balance</span>
+                <span class="fw-bold text-success tabular-nums" id="recNewBal">₹{{ "{:,.2f}".format(new_balance) }}</span>
             </div>
 
-            <div class="p-2 my-2 bg-light rounded-3 border small">
-                <div class="d-flex justify-content-between">
-                    <span class="text-muted">Previous Balance:</span>
-                    <span class="tabular-nums">₹{{ "{:,.2f}".format(prev_balance) }}</span>
-                </div>
-                <div class="d-flex justify-content-between text-danger">
-                    <span>Deducted (Amt + Fee):</span>
-                    <span class="tabular-nums" id="recDeducted">-₹{{ "{:,.2f}".format(amount + dijkstra.total_cost) }}</span>
-                </div>
-                <div class="d-flex justify-content-between fw-bold border-top pt-1 mt-1 text-success">
-                    <span>New Balance:</span>
-                    <span class="tabular-nums" id="recNewBal">₹{{ "{:,.2f}".format(new_balance) }}</span>
-                </div>
-            </div>
-
-            <div class="d-flex align-items-start gap-2 bg-light p-2 rounded small border my-3">
-                <div class="font-monospace text-success fw-semibold flex-grow-1 text-break" id="recPath" style="font-size: 0.72rem;">
+            <div class="d-flex align-items-center gap-2 bg-light p-2 rounded-3 small border mb-3">
+                <div class="font-monospace text-dark fw-semibold flex-grow-1 text-break" id="recPath" style="font-size: 0.72rem;">
                     {{ dijkstra.path_display }}
                 </div>
-                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="copyPathBtn" title="Copy route path" onclick="copyRoutePath()">
-                    <i class="bi bi-clipboard"></i>
+                <button type="button" class="btn btn-outline-secondary btn-sm py-1 px-2 flex-shrink-0" id="copyPathBtn" title="Copy route path" onclick="copyRoutePath()">
+                    <i class="bi bi-clipboard me-1"></i>Copy
                 </button>
             </div>
 
@@ -243,15 +322,17 @@
                 <button type="button" class="btn btn-outline-dark btn-sm flex-grow-1 py-2 fw-semibold" onclick="downloadDomPNG()">
                     <i class="bi bi-camera me-1"></i> Screenshot (PNG)
                 </button>
-                <a href="/checkout" class="btn btn-primary btn-sm py-2 px-3 fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i> Gateway
+                <a href="/checkout" class="btn btn-primary btn-sm flex-grow-1 py-2 fw-semibold">
+                    <i class="bi bi-box-arrow-up-right me-1"></i> Gateway
                 </a>
             </div>
         </div>
     </div>
-    {% endif %}
+</div>
+{% endif %}
 
-    {% if status == 'FAILED' %}
+{% if status == 'FAILED' %}
+<div class="row">
     <div class="col-lg-6 mx-auto">
         <div class="card shadow p-4 text-center border-0 rounded-4">
             <h4 class="text-danger fw-bold">Transaction Aborted</h4>
@@ -259,8 +340,8 @@
             <a href="{{ '/checkout/international/gateway' if corridor == 'INTERNATIONAL' else '/checkout' }}" class="btn btn-primary px-4">Return to Gateway</a>
         </div>
     </div>
-    {% endif %}
 </div>
+{% endif %}
 
 {% if status == 'SUCCESS' %}
 <script>
@@ -284,8 +365,8 @@ function copyRoutePath() {
     const txt = document.getElementById('recPath').innerText.trim();
     navigator.clipboard.writeText(txt).then(() => {
         const btn = document.getElementById('copyPathBtn');
-        btn.innerHTML = '<i class="bi bi-check-lg text-success"></i>';
-        setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i>'; }, 1400);
+        btn.innerHTML = '<i class="bi bi-check-lg text-success me-1"></i>Copied';
+        setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy'; }, 1400);
     });
 }
 
@@ -350,23 +431,23 @@ function switchDomAlgo(key) {
 }
 
 const nodes = {
-    "Customer":         { x: 110, y: 250, label: "Customer", code: "S",     role: "Payer / Origin Endpoint" },
-    "SBI_Bank":         { x: 265, y: 120, label: "SBI",      code: "SBI",   role: "Commercial Clearing Bank" },
-    "HDFC_Bank":        { x: 435, y: 80,  label: "HDFC",     code: "HDFC",  role: "Commercial Clearing Bank" },
-    "ICICI_Bank":       { x: 605, y: 140, label: "ICICI",    code: "ICICI", role: "Commercial Clearing Bank" },
-    "Razorpay_Gateway": { x: 385, y: 260, label: "Razorpay", code: "P",     role: "Payment Aggregator Gateway" },
+    "Customer":         { x: 100, y: 240, label: "Customer", code: "S",     role: "Payer / Origin Endpoint" },
+    "SBI_Bank":         { x: 265, y: 115, label: "SBI",      code: "SBI",   role: "Commercial Clearing Bank" },
+    "HDFC_Bank":        { x: 430, y: 80,  label: "HDFC",     code: "HDFC",  role: "Commercial Clearing Bank" },
+    "ICICI_Bank":       { x: 595, y: 130, label: "ICICI",    code: "ICICI", role: "Commercial Clearing Bank" },
+    "Razorpay_Gateway": { x: 365, y: 245, label: "Razorpay", code: "P",     role: "Payment Aggregator Gateway" },
     [switchKey]:        {
-        x: 645,
-        y: 260,
+        x: 625,
+        y: 245,
         label: "{{ 'Card Rail' if mode == 'Card' else ('RBI Grid' if mode == 'Netbanking' else 'NPCI UPI') }}",
         code: "{{ 'CARD' if mode == 'Card' else ('NEFT' if mode == 'Netbanking' else 'NPCI') }}",
         role: "{{ switch_name }}"
     },
-    "Kotak_Bank":       { x: 265, y: 390, label: "Kotak",    code: "KOTAK", role: "Commercial Clearing Bank" },
-    "Axis_Bank":        { x: 420, y: 440, label: "Axis",     code: "AXIS",  role: "Commercial Clearing Bank" },
-    "Bank_of_Baroda":   { x: 580, y: 410, label: "BoB",      code: "BOB",   role: "Commercial Clearing Bank" },
-    "PNB_Bank":         { x: 705, y: 350, label: "PNB",      code: "PNB",   role: "Commercial Clearing Bank" },
-    "Merchant":         { x: 790, y: 265, label: "Merchant", code: "R",     role: "Receiver / Settlement Endpoint" }
+    "Kotak_Bank":       { x: 265, y: 375, label: "Kotak",    code: "KOTAK", role: "Commercial Clearing Bank" },
+    "Axis_Bank":        { x: 425, y: 420, label: "Axis",     code: "AXIS",  role: "Commercial Clearing Bank" },
+    "Bank_of_Baroda":   { x: 585, y: 390, label: "BoB",      code: "BOB",   role: "Commercial Clearing Bank" },
+    "PNB_Bank":         { x: 705, y: 335, label: "PNB",      code: "PNB",   role: "Commercial Clearing Bank" },
+    "Merchant":         { x: 785, y: 245, label: "Merchant", code: "R",     role: "Receiver / Settlement Endpoint" }
 };
 
 const edges = [
@@ -409,7 +490,7 @@ function drawRoundedRect(c, x, y, w, h, r) {
 
 function isPathEdge(u, v) {
     for (let i = 0; i < activePath.length - 1; i++) {
-        if ((activePath[i] === u && activePath[i+1] === v) || (activePath[i] === v && activePath[i+1] === u)) return true;
+        if ((activePath[i] === u && activePath[i + 1] === v) || (activePath[i] === v && activePath[i + 1] === u)) return true;
     }
     return false;
 }
@@ -436,7 +517,7 @@ function drawEdgePill(u, v, text, isCurrent) {
     const tw = ctx.measureText(text).width + 10;
     const th = 15;
     drawRoundedRect(ctx, midX - tw / 2, midY - th / 2, tw, th, 7.5);
-    ctx.fillStyle = isCurrent ? "#ffffff" : "rgba(255,255,255,0.88)";
+    ctx.fillStyle = isCurrent ? "#ecfdf5" : "rgba(255,255,255,0.9)";
     ctx.fill();
     if (isCurrent) {
         ctx.strokeStyle = "#10b981";
@@ -512,7 +593,7 @@ function renderGraph() {
         }
         ctx.fill();
         ctx.lineWidth = inPath ? 3.0 : 1.8;
-        ctx.strokeStyle = inPath ? "#10b981" : "#334155";
+        ctx.strokeStyle = inPath ? "#10b981" : "#475569";
         ctx.stroke();
         ctx.restore();
 
@@ -582,11 +663,11 @@ if (canvas) {
         if (hit) {
             canvas.style.cursor = 'pointer';
             tooltip.style.display = 'block';
-            tooltip.style.left = `${Math.min(rect.width - 200, (hit.x / scaleX) + 18)}px`;
+            tooltip.style.left = `${Math.min(rect.width - 210, (hit.x / scaleX) + 18)}px`;
             tooltip.style.top = `${Math.max(8, (hit.y / scaleY) - 24)}px`;
             const active = activePath.includes(hitKey);
             tooltip.innerHTML = `
-                <div class="fw-bold text-dark mb-1">${hit.label} <span class="badge bg-light text-dark border ms-1">${hit.code}</span></div>
+                <div class="fw-bold text-dark mb-1">${hit.code} <span class="text-muted fw-normal">(${hit.label})</span></div>
                 <div class="text-muted">${hit.role}</div>
                 <div class="small mt-1 ${active ? 'text-success fw-semibold' : 'text-secondary'}">
                     ${active ? '● Active Optimal Route Node' : '○ Alternate Evaluated Node'}
