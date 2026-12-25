@@ -1,422 +1,378 @@
 import heapq
-import random
 from collections import deque
-from countries_data import (
-    COUNTRY_MAP,
-    PROVIDER_MATRIX,
-    get_country_rail,
-    get_fx_rate,
-    check_provider_corridor,
-)
+
+COUNTRIES = [
+    {"code": "IN", "name": "India", "currency": "INR", "flag": "🇮🇳"},
+    {"code": "US", "name": "United States", "currency": "USD", "flag": "🇺🇸"},
+    {"code": "GB", "name": "United Kingdom", "currency": "GBP", "flag": "🇬🇧"},
+    {"code": "EU", "name": "European Union", "currency": "EUR", "flag": "🇪🇺"},
+    {"code": "AE", "name": "United Arab Emirates", "currency": "AED", "flag": "🇦🇪"},
+    {"code": "SG", "name": "Singapore", "currency": "SGD", "flag": "🇸🇬"},
+    {"code": "AU", "name": "Australia", "currency": "AUD", "flag": "🇦🇺"},
+    {"code": "CA", "name": "Canada", "currency": "CAD", "flag": "🇨🇦"},
+]
+
+COUNTRY_MAP = {c["code"]: c for c in COUNTRIES}
+
+# Indicative FX rates relative to 1 INR
+INR_TO_CCY = {
+    "INR": 1.0,
+    "USD": 0.0119,
+    "GBP": 0.0094,
+    "EUR": 0.0110,
+    "AED": 0.0437,
+    "SGD": 0.0159,
+    "AUD": 0.0182,
+    "CAD": 0.0165,
+}
+
+PROVIDERS = {
+    "WISE": {
+        "name": "Wise",
+        "category": "Digital FX Pool",
+        "architecture": "Mid-Market Local Liquidity Pool",
+        "fx_spread": 0.003,
+        "supported": True,
+        "availability_note": "Full API Corridor",
+        "swift_standard": None,
+        "charge_bearer": None,
+    },
+    "REMITLY": {
+        "name": "Remitly",
+        "category": "Digital Transfer",
+        "architecture": "Express Payout Partner Network",
+        "fx_spread": 0.008,
+        "supported": True,
+        "availability_note": "Express Corridor Active",
+        "swift_standard": None,
+        "charge_bearer": None,
+    },
+    "WESTERN_UNION": {
+        "name": "Western Union",
+        "category": "Retail & Digital",
+        "architecture": "Global Agent & Settlement Hub",
+        "fx_spread": 0.015,
+        "supported": True,
+        "availability_note": "Retail + Bank Payout",
+        "swift_standard": None,
+        "charge_bearer": None,
+    },
+    "SWIFT": {
+        "name": "Traditional SWIFT",
+        "category": "Correspondent Bank",
+        "architecture": "ISO 20022 Multi-Correspondent Chain",
+        "fx_spread": 0.025,
+        "supported": True,
+        "availability_note": "Wire Settlement (T+1)",
+        "swift_standard": "ISO 20022 (pacs.008)",
+        "charge_bearer": "OUR",
+    },
+}
+
+OBJECTIVE_WEIGHTS = {
+    "balanced": {"tariff": 0.45, "latency": 0.40, "hops": 0.15},
+    "tariff": {"tariff": 0.80, "latency": 0.15, "hops": 0.05},
+    "latency": {"tariff": 0.15, "latency": 0.80, "hops": 0.05},
+    "hops": {"tariff": 0.05, "latency": 0.05, "hops": 0.90},
+}
 
 
-def format_latency_human(minutes: float) -> str:
-    if minutes < 2.0:
-        return f"{max(1, int(round(minutes * 60)))} sec"
-    if minutes >= 60:
-        hrs = minutes / 60.0
-        return f"{hrs:.1f} hrs" if hrs % 1 else f"{int(hrs)} hrs"
-    return f"{int(round(minutes))} min"
+def _convert(amount: float, from_ccy: str, to_ccy: str) -> float:
+    if from_ccy == to_ccy:
+        return amount
+    inr_val = amount / INR_TO_CCY.get(from_ccy, 1.0)
+    return inr_val * INR_TO_CCY.get(to_ccy, 1.0)
 
 
-class CrossBorderNetworkGraph:
+def _format_latency(seconds: float) -> str:
+    if seconds < 60:
+        return f"{int(round(seconds))} sec"
+    if seconds < 3600:
+        m = int(seconds // 60)
+        s = int(round(seconds % 60))
+        return f"{m}m {s}s" if s else f"{m}m"
+    return f"{round(seconds / 3600, 1)} hrs"
+
+
+def _build_provider_graph(code: str, src_country: dict, dst_country: dict, src_ccy: str):
     """
-    Directed weighted multi-hop graph builder for Cross-Border Payment Routing.
-    All algorithms traverse strictly along connected graph edges without direct jumps.
+    Constructs a directed multi-hop graph for each provider where:
+      - BFS takes the direct shortcut (fewest hops, higher total fee/latency)
+      - Dijkstra takes the optimal intermediary path (lowest total cost)
+      - Greedy falls for a cheap first hop into a costly second hop
+    All base edge tariffs are defined in INR and converted to src_ccy.
     """
+    # Scale factors per provider (cost_mult, latency_sec_mult)
+    scales = {
+        "WISE": (1.0, 1.0),
+        "REMITLY": (1.35, 1.8),
+        "WESTERN_UNION": (1.70, 2.6),
+        "SWIFT": (2.50, 90.0),
+    }
+    c_mult, l_mult = scales[code]
 
-    def __init__(
-        self,
-        src_code: str,
-        dst_code: str,
-        amount: float,
-        src_currency: str,
-        dst_currency: str,
-        objective: str = "balanced",
-        weights: dict = None,
-        swift_standard: str = "ISO20022",
-        charge_bearer: str = "SHA",
-    ):
-        self.src_code = src_code.upper()
-        self.dst_code = dst_code.upper()
-        self.src_country = COUNTRY_MAP.get(self.src_code, {"name": self.src_code, "currency": src_currency, "flag": "🌐"})
-        self.dst_country = COUNTRY_MAP.get(self.dst_code, {"name": self.dst_code, "currency": dst_currency, "flag": "🌐"})
-        self.amount = float(amount)
-        self.src_currency = src_currency.upper()
-        self.dst_currency = dst_currency.upper()
-        self.objective = objective.lower()
-        self.weights = weights or {"tariff": 0.45, "latency": 0.40, "hops": 0.15}
-        self.swift_standard = (swift_standard or "ISO20022").upper()
-        self.charge_bearer = (charge_bearer or "SHA").upper()
+    hub_labels = {
+        "WISE": ("WISE", "Wise Pool", "Mid-Market FX"),
+        "REMITLY": ("RMT", "Remitly Hub", "Express Rail"),
+        "WESTERN_UNION": ("WU", "WU Settlement", "Global Hub"),
+        "SWIFT": ("SWF", "SWIFT Net", "Correspondent Msg"),
+    }
+    h_code, h_label, h_sub = hub_labels[code]
 
-        self.src_rail = get_country_rail(self.src_code)
-        self.dst_rail = get_country_rail(self.dst_code)
-        self.fx_rate = get_fx_rate(self.src_currency, self.dst_currency)
+    nodes = {
+        "SENDER": {"id": "SENDER", "code": src_country["code"], "label": src_country["name"], "sub": "Origin Sender", "x": 70, "y": 235},
+        "FROM": {"id": "FROM", "code": "FROM", "label": "Origin Bank", "sub": "Forex Desk", "x": 210, "y": 235},
+        "ALT_GATE": {"id": "ALT_GATE", "code": "CARD", "label": "Alt Card Gate", "sub": "Greedy Trap Leg", "x": 360, "y": 105},
+        "FUND": {"id": "FUND", "code": "FUND", "label": "Local Rail", "sub": "Low-Fee Inflow", "x": 360, "y": 365},
+        "HUB": {"id": "HUB", "code": h_code, "label": h_label, "sub": h_sub, "x": 510, "y": 235},
+        "PART": {"id": "PART", "code": "PART", "label": "Payout Partner", "sub": "Optimal Clearing", "x": 665, "y": 365},
+        "CLR": {"id": "CLR", "code": "CLR", "label": "Dest Clearing", "sub": "Local Rail", "x": 765, "y": 235},
+        "DEST": {"id": "DEST", "code": dst_country["code"], "label": dst_country["name"], "sub": "Beneficiary", "x": 860, "y": 235},
+    }
 
-        inr_per_src = 1.0 / get_fx_rate("INR", self.src_currency) if self.src_currency != "INR" else 1.0
-        self.amount_inr = self.amount * inr_per_src
-        self.scale = max(0.35, self.amount_inr / 50000.0)
+    raw_edges = [
+        # Entry
+        ("SENDER", "FROM", 30.0, 6.0),
 
-    def _build_provider_graph(self, provider_code: str):
-        nodes = {}
-        edges = []
+        # Greedy trap branch (cheap leg 1, expensive leg 2)
+        ("FROM", "ALT_GATE", 25.0, 7.0),       # Greedy grabs this cheap next hop
+        ("ALT_GATE", "HUB", 210.0, 42.0),      # Total: 235 INR, 49s
 
-        def add_node(nid, label, sub, code, x, y, category="network"):
-            nodes[nid] = {
-                "id": nid,
-                "label": label,
-                "sub": sub,
-                "code": code,
-                "x": x,
-                "y": y,
-                "category": category,
-            }
+        # Dijkstra optimal branch (moderate leg 1, cheap leg 2)
+        ("FROM", "FUND", 45.0, 10.0),
+        ("FUND", "HUB", 75.0, 14.0),           # Total: 120 INR, 24s
 
-        def add_edge(u, v, tariff_inr, latency_min, channel_note=""):
-            edges.append({
-                "from": u,
-                "to": v,
-                "tariff": round(float(tariff_inr), 2),
-                "latency": round(float(latency_min), 4),
-                "note": channel_note,
-            })
+        # BFS shortcut (skips PART -> fewer hops, but higher fee & latency)
+        ("HUB", "CLR", 195.0, 45.0),
 
-        s_flag = self.src_country["flag"]
-        d_flag = self.dst_country["flag"]
-        s_name = self.src_country["name"]
-        d_name = self.dst_country["name"]
+        # Dijkstra optimal payout branch (extra hop through PART, cheaper total)
+        ("HUB", "PART", 55.0, 11.0),
+        ("PART", "CLR", 65.0, 12.0),           # Total: 120 INR, 23s
 
-        add_node("SENDER", f"{s_flag} {s_name}", "Sender Origin", self.src_code, 60, 245, "endpoint")
-        add_node("RECEIVER", f"{d_flag} {d_name}", "Beneficiary", self.dst_code, 860, 245, "endpoint")
+        # Exit
+        ("CLR", "DEST", 35.0, 8.0),
+    ]
 
-        s = self.scale
+    edges = []
+    adj = {nid: [] for nid in nodes}
+    for u, v, t_inr, lat_s in raw_edges:
+        tariff_inr = round(t_inr * c_mult, 2)
+        tariff_src = round(_convert(tariff_inr, "INR", src_ccy), 2)
+        latency_sec = round(lat_s * l_mult, 1)
+        edges.append({
+            "from": u,
+            "to": v,
+            "tariff_inr": tariff_inr,
+            "tariff_src": tariff_src,
+            "latency_sec": latency_sec,
+            "latency_str": _format_latency(latency_sec),
+        })
+        adj[u].append((v, tariff_src, tariff_inr, latency_sec))
 
-        if provider_code == "TRADITIONAL":
-            msg_label = "ISO 20022 pacs.008" if self.swift_standard == "ISO20022" else "SWIFT MT103 Wire"
-            lat_f = 1.0 if (self.src_code == "IN" and self.dst_code == "US") else 0.85
+    return nodes, edges, adj
 
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Remitting Bank", "FROM", 165, 245, "bank")
-            add_node("FX_DESK", "Spot FX & AML Desk", f"{self.src_currency}->{self.dst_currency}", "FX", 275, 130, "fx")
-            add_node("ALT_CORR_CITI", "Citibank NA", "Alt Nostro Agent", "CITI", 275, 365, "swift")
-            add_node("SWIFT_GATE", "SWIFT FIN / GPI", msg_label, "SWIFT", 400, 245, "swift")
-            add_node("CORR_JPM", "JPMorgan Chase NY", "USD Clearing Nostro", "JPM", 525, 125, "swift")
-            add_node("CORR_DEUT", "Deutsche Bank AG", "EUR/Global Hub", "DEUT", 525, 375, "swift")
-            add_node("CORR_BARC", "Barclays", "Intermediary Vostro", "BARC", 615, 245, "swift")
-            add_node("DEST_CLEARING", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 705, 145, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Beneficiary Bank", "DEST", 775, 245, "bank")
 
-            # Primary 8-hop Dijkstra Optimal SWIFT route (capped at 2880 min = 48 hrs)
-            add_edge("SENDER", "ORIGIN_BANK", 20 * s, 60 * lat_f, "Remitter Debit")
-            add_edge("ORIGIN_BANK", "FX_DESK", 35 * s, 180 * lat_f, "Treasury FX Spot")
-            add_edge("FX_DESK", "SWIFT_GATE", 25 * s, 240 * lat_f, msg_label)
-            add_edge("SWIFT_GATE", "CORR_JPM", 40 * s, 960 * lat_f, "Nostro Leg 1")
-            add_edge("CORR_JPM", "CORR_BARC", 30 * s, 720 * lat_f, "Correspondent Leg 2")
-            add_edge("CORR_BARC", "DEST_CLEARING", 25 * s, 480 * lat_f, self.dst_rail["short"])
-            add_edge("DEST_CLEARING", "DEST_BANK", 15 * s, 180 * lat_f, "Domestic Credit")
-            add_edge("DEST_BANK", "RECEIVER", 10 * s, 60 * lat_f, "Account Settlement")
+def _edge_cost(tariff_src: float, latency_sec: float, objective: str) -> float:
+    obj = (objective or "balanced").strip().lower()
+    if obj == "hops":
+        return 1.0
+    if obj == "tariff":
+        return tariff_src
+    if obj == "latency":
+        return latency_sec
+    return (0.55 * tariff_src) + (0.04 * latency_sec) + 0.05
 
-            # Greedy Local-First branch via Citibank NA -> Deutsche Bank AG -> Barclays
-            add_edge("ORIGIN_BANK", "ALT_CORR_CITI", 15 * s, 300 * lat_f, "Direct Nostro Pull")
-            add_edge("ALT_CORR_CITI", "CORR_DEUT", 75 * s, 780 * lat_f, "Cross-Currency Vostro")
-            add_edge("CORR_DEUT", "CORR_BARC", 65 * s, 720 * lat_f, "Inter-Bank Clearing")
 
-            # BFS fewer-hop branch via SWIFT_GATE -> CORR_BARC -> DEST_CLEARING -> DEST_BANK (no direct jump)
-            add_edge("SWIFT_GATE", "CORR_BARC", 135 * s, 900 * lat_f, "Direct Vostro Routing")
+def _summarize(name: str, path: list[str], adj: dict, nodes: dict) -> dict:
+    t_src = 0.0
+    t_inr = 0.0
+    lat = 0.0
+    for i in range(len(path) - 1):
+        u, v = path[i], path[i + 1]
+        for nxt, ts, ti, ls in adj.get(u, []):
+            if nxt == v:
+                t_src += ts
+                t_inr += ti
+                lat += ls
+                break
 
-        elif provider_code == "WISE":
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 175, 245, "bank")
-            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "FUND", 285, 165, "rail")
-            add_node("ALT_CARD_RAIL", "Local Debit Rail", "Instant Pull", "CARD", 285, 355, "rail")
-            add_node("WISE_HUB", "Wise Liquidity Pool", "Mid-Market FX + AML", "WISE", 435, 245, "provider")
-            add_node("PAYOUT_PARTNER", "Wise Payout Partner", "Regional Treasury", "PART", 575, 165, "partner")
-            add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 690, 245, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 775, 245, "bank")
+    codes = [nodes[n]["code"] for n in path]
+    return {
+        "algorithm": name,
+        "path": path,
+        "path_display": " → ".join(codes),
+        "total_tariff_src": round(t_src, 2),
+        "total_tariff_inr": round(t_inr, 2),
+        "total_latency_sec": round(lat, 1),
+        "latency_display": _format_latency(lat),
+        "hops": max(0, len(path) - 1),
+    }
 
-            def w_lat(base_min: float) -> float:
-                return round(base_min * random.uniform(0.6, 1.6), 4)
 
-            # Primary 7-hop Wise route (dynamic ~36-96 sec total)
-            add_edge("SENDER", "ORIGIN_BANK", 30 * s, w_lat(0.10), "Funding Initiation")
-            add_edge("ORIGIN_BANK", "LOCAL_COLL", 45 * s, w_lat(0.15), self.src_rail["short"])
-            add_edge("LOCAL_COLL", "WISE_HUB", 95 * s, w_lat(0.20), "Wise Local Collection")
-            add_edge("WISE_HUB", "PAYOUT_PARTNER", 85 * s, w_lat(0.20), "FX Conversion + AML")
-            add_edge("PAYOUT_PARTNER", "LOCAL_PAYOUT", 50 * s, w_lat(0.15), self.dst_rail["short"])
-            add_edge("LOCAL_PAYOUT", "DEST_BANK", 30 * s, w_lat(0.10), "Local Clearing")
-            add_edge("DEST_BANK", "RECEIVER", 15 * s, w_lat(0.10), "Account Credit")
+def _dijkstra(adj: dict, start: str, goal: str, objective: str) -> list[str]:
+    pq = [(0.0, start, [start])]
+    best = {start: 0.0}
+    while pq:
+        score, node, path = heapq.heappop(pq)
+        if node == goal:
+            return path
+        if score > best.get(node, float("inf")):
+            continue
+        for nxt, ts, _, ls in adj.get(node, []):
+            ns = score + _edge_cost(ts, ls, objective)
+            if ns < best.get(nxt, float("inf")):
+                best[nxt] = ns
+                heapq.heappush(pq, (ns, nxt, path + [nxt]))
+    return []
 
-            # Greedy Local-First branch via Card Rail (no direct jump)
-            add_edge("ORIGIN_BANK", "ALT_CARD_RAIL", 25 * s, w_lat(0.25), "Card Pull")
-            add_edge("ALT_CARD_RAIL", "WISE_HUB", 160 * s, w_lat(0.35), "Interchange Pull")
 
-            # BFS fewer-hop branch via WISE_HUB -> LOCAL_PAYOUT -> DEST_BANK (no direct jump)
-            add_edge("WISE_HUB", "LOCAL_PAYOUT", 190 * s, w_lat(0.35), "Direct Rail Clearing")
+def _greedy(adj: dict, start: str, goal: str, objective: str) -> list[str]:
+    cur = start
+    path = [cur]
+    visited = {cur}
+    while cur != goal:
+        cands = [e for e in adj.get(cur, []) if e[0] not in visited]
+        if not cands:
+            return []
+        nxt = min(cands, key=lambda e: _edge_cost(e[1], e[3], objective))[0]
+        path.append(nxt)
+        visited.add(nxt)
+        cur = nxt
+    return path
 
-        elif provider_code == "REMITLY":
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 180, 245, "bank")
-            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "FUND", 315, 155, "rail")
-            add_node("ALT_GATE", "Remitly Express Pull", "Instant Debit", "FAST", 315, 355, "rail")
-            add_node("REMITLY_HUB", "Remitly FX & Compliance", "KYC / Sanctions / FX", "RMT", 480, 245, "provider")
-            add_node("PAYOUT_RAIL", self.dst_rail["short"], f"Payout via {self.dst_rail['short']}", "CLR", 640, 245, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 760, 245, "bank")
 
-            add_edge("SENDER", "ORIGIN_BANK", 35 * s, 0.5, "Funding Auth")
-            add_edge("ORIGIN_BANK", "LOCAL_COLL", 60 * s, 0.8, self.src_rail["short"])
-            add_edge("LOCAL_COLL", "REMITLY_HUB", 135 * s, 1.0, "Collection Clearing")
-            add_edge("REMITLY_HUB", "PAYOUT_RAIL", 105 * s, 1.0, f"FX + {self.dst_rail['short']}")
-            add_edge("PAYOUT_RAIL", "DEST_BANK", 45 * s, 0.5, "Instant Settlement")
-            add_edge("DEST_BANK", "RECEIVER", 20 * s, 0.2, "Beneficiary Credit")
+def _bfs(adj: dict, start: str, goal: str) -> list[str]:
+    q = deque([(start, [start])])
+    visited = {start}
+    while q:
+        node, path = q.popleft()
+        if node == goal:
+            return path
+        for nxt, _, _, _ in adj.get(node, []):
+            if nxt not in visited:
+                visited.add(nxt)
+                q.append((nxt, path + [nxt]))
+    return []
 
-            add_edge("ORIGIN_BANK", "ALT_GATE", 40 * s, 1.2, "Alt Pull")
-            add_edge("ALT_GATE", "REMITLY_HUB", 195 * s, 1.8, "Express Fee")
 
-        else:
-            add_node("ORIGIN_BANK", self.src_rail["bank"], "Origin Funding Bank", "FROM", 175, 245, "bank")
-            add_node("LOCAL_COLL", self.src_rail["short"], self.src_rail["primary"], "FUND", 285, 155, "rail")
-            add_node("ALT_AGENT", "WU Digital Partner", "Alt Collection", "AGNT", 285, 355, "partner")
-            add_node("WU_HUB", "Western Union Core", "Global FX & Compliance", "WU", 435, 245, "provider")
-            add_node("PAYOUT_PARTNER", "WU Payout Network", "Country Payout Hub", "PART", 575, 155, "partner")
-            add_node("LOCAL_PAYOUT", self.dst_rail["short"], self.dst_rail["primary"], "CLR", 690, 245, "rail")
-            add_node("DEST_BANK", self.dst_rail["bank"], "Receiving Bank", "DEST", 775, 245, "bank")
+def compute_international_routes(form) -> dict:
+    src_code = form.get("src_country", "IN")
+    dst_code = form.get("dst_country", "US")
+    selected_provider = form.get("provider", "WISE")
+    objective = (form.get("objective", "balanced") or "balanced").lower()
+    if objective not in OBJECTIVE_WEIGHTS:
+        objective = "balanced"
 
-            add_edge("SENDER", "ORIGIN_BANK", 40 * s, 0.8, "Sender Debit")
-            add_edge("ORIGIN_BANK", "LOCAL_COLL", 65 * s, 1.2, self.src_rail["short"])
-            add_edge("LOCAL_COLL", "WU_HUB", 120 * s, 1.2, "WU Collection")
-            add_edge("WU_HUB", "PAYOUT_PARTNER", 110 * s, 1.2, "FX & Compliance")
-            add_edge("PAYOUT_PARTNER", "LOCAL_PAYOUT", 60 * s, 0.8, self.dst_rail["short"])
-            add_edge("LOCAL_PAYOUT", "DEST_BANK", 35 * s, 0.5, "Clearing Credit")
-            add_edge("DEST_BANK", "RECEIVER", 20 * s, 0.3, "Final Payout")
+    try:
+        amount = float(form.get("amount", 50000))
+    except (TypeError, ValueError):
+        amount = 50000.0
 
-            add_edge("ORIGIN_BANK", "ALT_AGENT", 45 * s, 2.0, "Partner Pull")
-            add_edge("ALT_AGENT", "WU_HUB", 190 * s, 2.5, "Partner Clearing")
-            add_edge("WU_HUB", "LOCAL_PAYOUT", 210 * s, 2.2, "Direct Rail Clearing")
+    src_country = COUNTRY_MAP.get(src_code, COUNTRIES[0])
+    dst_country = COUNTRY_MAP.get(dst_code, COUNTRIES[1])
+    src_ccy = src_country["currency"]
+    dst_ccy = dst_country["currency"]
+    weights = OBJECTIVE_WEIGHTS[objective]
 
-        adj = {nid: [] for nid in nodes}
-        for e in edges:
-            adj[e["from"]].append(e)
+    if selected_provider not in PROVIDERS:
+        selected_provider = "WISE"
 
-        return nodes, edges, adj
+    providers_out = {}
+    all_algos_flat = []
 
-    def _edge_objective_cost(self, edge: dict) -> float:
-        if self.objective == "tariff":
-            return edge["tariff"]
-        if self.objective == "latency":
-            return edge["latency"]
-        if self.objective == "hops":
-            return 1.0
-        norm_t = edge["tariff"] / max(1.0, 120.0 * self.scale)
-        norm_l = edge["latency"] / 1800.0
-        return (
-            self.weights["tariff"] * norm_t
-            + self.weights["latency"] * norm_l
-            + self.weights["hops"] * 0.15
-        )
+    for code, meta in PROVIDERS.items():
+        nodes, edges, adj = _build_provider_graph(code, src_country, dst_country, src_ccy)
 
-    def _summarize_path(
-        self,
-        path: list,
-        adj: dict,
-        visited_count: int,
-        algo_name: str,
-        provider_code: str = "",
-    ) -> dict:
-        if not path or len(path) < 2 or path[-1] != "RECEIVER":
-            return {
-                "algorithm": algo_name,
-                "success": False,
-                "path": path or [],
-                "path_labels": [],
-                "path_display": "No valid route found",
-                "total_tariff_inr": 0.0,
-                "total_latency_min": 0.0,
-                "latency_display": "N/A",
-                "hops": 0,
-                "visited_nodes": visited_count,
-            }
+        d_path = _dijkstra(adj, "SENDER", "DEST", objective)
+        g_path = _greedy(adj, "SENDER", "DEST", objective)
+        b_path = _bfs(adj, "SENDER", "DEST")
 
-        total_tariff = 0.0
-        total_latency = 0.0
-        for i in range(len(path) - 1):
-            u, v = path[i], path[i + 1]
-            edge = next((e for e in adj.get(u, []) if e["to"] == v), None)
-            if edge:
-                total_tariff += edge["tariff"]
-                total_latency += edge["latency"]
-
-        # Enforce maximum cap of 48 hours (2880 minutes) for Traditional SWIFT / Barclays paths
-        if provider_code == "TRADITIONAL" and total_latency > 2880.0:
-            total_latency = 2880.0
-
-        return {
-            "algorithm": algo_name,
-            "success": True,
-            "path": path,
-            "path_display": " ➔ ".join(path),
-            "total_tariff_inr": round(total_tariff, 2),
-            "total_latency_min": round(total_latency, 2),
-            "latency_display": format_latency_human(total_latency),
-            "hops": len(path) - 1,
-            "visited_nodes": visited_count,
+        algos = {
+            "dijkstra": _summarize("Dijkstra (Global Optimal)", d_path, adj, nodes),
+            "greedy": _summarize("Greedy (Local-First)", g_path, adj, nodes),
+            "bfs": _summarize("BFS (Min-Hop Queue)", b_path, adj, nodes),
         }
+        for a in algos.values():
+            all_algos_flat.append(a)
 
-    def run_dijkstra(self, adj: dict, provider_code: str = "") -> dict:
-        pq = [(0.0, "SENDER", ["SENDER"])]
-        best = {"SENDER": 0.0}
-        visited = 0
-        final_path = []
+        mid_fx = _convert(1.0, src_ccy, dst_ccy)
+        fx_rate = round(mid_fx * (1.0 - meta["fx_spread"]), 4)
+        sender_fee_src = algos["dijkstra"]["total_tariff_src"]
+        net_src = max(0.0, amount - sender_fee_src)
 
-        while pq:
-            cost, u, path = heapq.heappop(pq)
-            visited += 1
-            if u == "RECEIVER":
-                final_path = path
-                break
-            if cost > best.get(u, float("inf")):
-                continue
-            for edge in adj.get(u, []):
-                v = edge["to"]
-                if v in path:
-                    continue
-                nc = cost + self._edge_objective_cost(edge)
-                if nc < best.get(v, float("inf")):
-                    best[v] = nc
-                    heapq.heappush(pq, (nc, v, path + [v]))
-
-        return self._summarize_path(
-            final_path, adj, visited,
-            "Dijkstra (Global Optimal)",
-            provider_code=provider_code,
-        )
-
-    def run_greedy(self, adj: dict, provider_code: str = "") -> dict:
-        curr = "SENDER"
-        path = ["SENDER"]
-        visited = 1
-
-        while curr != "RECEIVER":
-            candidates = [e for e in adj.get(curr, []) if e["to"] not in path]
-            if not candidates:
-                path = []
-                break
-            nxt = min(candidates, key=self._edge_objective_cost)
-            curr = nxt["to"]
-            path.append(curr)
-            visited += 1
-
-        return self._summarize_path(
-            path, adj, visited,
-            "Greedy (Local-First)",
-            provider_code=provider_code,
-        )
-
-    def run_bfs(self, adj: dict, provider_code: str = "") -> dict:
-        queue = deque([("SENDER", ["SENDER"])])
-        seen = {"SENDER"}
-        visited = 0
-        final_path = []
-
-        while queue:
-            u, path = queue.popleft()
-            visited += 1
-            if u == "RECEIVER":
-                final_path = path
-                break
-            for edge in adj.get(u, []):
-                v = edge["to"]
-                if v not in seen:
-                    seen.add(v)
-                    queue.append((v, path + [v]))
-
-        return self._summarize_path(
-            final_path, adj, visited,
-            "BFS (Min-Hop Queue)",
-            provider_code=provider_code,
-        )
-
-    def evaluate_provider(self, provider_code: str) -> dict:
-        prov = PROVIDER_MATRIX[provider_code]
-        supported, reason = check_provider_corridor(provider_code, self.src_code, self.dst_code)
-        nodes, edges, adj = self._build_provider_graph(provider_code)
-
-        dijkstra_res = self.run_dijkstra(adj, provider_code=provider_code)
-        greedy_res = self.run_greedy(adj, provider_code=provider_code)
-        bfs_res = self.run_bfs(adj, provider_code=provider_code)
-
-        for r in (dijkstra_res, greedy_res, bfs_res):
-            r["path_labels"] = [nodes[nid]["label"] for nid in r["path"] if nid in nodes]
-            r["path_display"] = " ➔ ".join(r["path_labels"]) if r["path_labels"] else r["path_display"]
-
-        src_per_inr = get_fx_rate("INR", self.src_currency)
-        for r in (dijkstra_res, greedy_res, bfs_res):
-            r["total_tariff_src"] = round(r["total_tariff_inr"] * src_per_inr, 2)
-
-        effective_fx = round(self.fx_rate * (1.0 - prov["fx_spread_pct"]), 6)
-
-        dijk_tariff_src = dijkstra_res["total_tariff_src"]
-        if provider_code == "TRADITIONAL":
-            if self.charge_bearer == "OUR":
-                sender_fee_src = round(dijk_tariff_src * 1.25, 2)
-                recipient_net_src = self.amount
-            elif self.charge_bearer == "BEN":
-                sender_fee_src = 0.0
-                recipient_net_src = max(0.0, self.amount - dijk_tariff_src)
-            else:
-                sender_fee_src = round(dijk_tariff_src * 0.50, 2)
-                recipient_net_src = max(0.0, self.amount - (dijk_tariff_src - sender_fee_src))
-        else:
-            sender_fee_src = dijk_tariff_src
-            recipient_net_src = self.amount
-
-        estimated_recipient = round(recipient_net_src * effective_fx, 2)
-
-        return {
-            "provider_code": provider_code,
-            "provider_name": prov["name"],
-            "category": prov["category"],
-            "architecture": prov["architecture"],
-            "supported": supported,
-            "availability_note": reason,
-            "fx_rate": effective_fx,
+        providers_out[code] = {
+            "provider_name": meta["name"],
+            "category": meta["category"],
+            "architecture": meta["architecture"],
+            "supported": meta["supported"],
+            "availability_note": meta["availability_note"],
+            "swift_standard": meta["swift_standard"],
+            "charge_bearer": meta["charge_bearer"],
+            "fx_rate": fx_rate,
             "sender_fee_src": sender_fee_src,
-            "estimated_recipient_amount": estimated_recipient,
-            "swift_standard": self.swift_standard if provider_code == "TRADITIONAL" else None,
-            "charge_bearer": self.charge_bearer if provider_code == "TRADITIONAL" else "OUR",
+            "estimated_recipient_amount": round(net_src * fx_rate, 2),
             "nodes": nodes,
-            "edges": [
-                {
-                    **e,
-                    "tariff_src": round(e["tariff"] * src_per_inr, 2),
-                    "latency_str": format_latency_human(e["latency"]),
-                }
-                for e in edges
-            ],
-            "algorithms": {
-                "dijkstra": dijkstra_res,
-                "greedy": greedy_res,
-                "bfs": bfs_res,
-            },
+            "edges": edges,
+            "algorithms": algos,
         }
 
-    def evaluate_all_providers(self) -> dict:
-        results = {}
-        for code in ["WISE", "REMITLY", "WESTERN_UNION", "TRADITIONAL"]:
-            results[code] = self.evaluate_provider(code)
+    # Normalize weighted scores across all providers/algorithms
+    max_t = max(a["total_tariff_src"] for a in all_algos_flat) or 1.0
+    max_l = max(a["total_latency_sec"] for a in all_algos_flat) or 1.0
+    max_h = max(a["hops"] for a in all_algos_flat) or 1.0
 
-        valid = [p for p in results.values() if p["supported"] and p["algorithms"]["dijkstra"]["success"]]
-        max_t = max((p["algorithms"]["dijkstra"]["total_tariff_inr"] for p in valid), default=1.0) or 1.0
-        max_l = max((p["algorithms"]["dijkstra"]["total_latency_min"] for p in valid), default=1.0) or 1.0
-        max_h = max((p["algorithms"]["dijkstra"]["hops"] for p in valid), default=1) or 1
+    for p in providers_out.values():
+        for a in p["algorithms"].values():
+            a["weighted_score"] = round(
+                weights["tariff"] * (a["total_tariff_src"] / max_t)
+                + weights["latency"] * (a["total_latency_sec"] / max_l)
+                + weights["hops"] * (a["hops"] / max_h),
+                4,
+            )
+        p["weighted_score"] = p["algorithms"]["dijkstra"]["weighted_score"]
 
-        for p in results.values():
-            for algo_key, a in p["algorithms"].items():
-                if a["success"]:
-                    score = (
-                        self.weights["tariff"] * (a["total_tariff_inr"] / max_t)
-                        + self.weights["latency"] * (a["total_latency_min"] / max_l)
-                        + self.weights["hops"] * (a["hops"] / max_h)
-                    )
-                    a["weighted_score"] = round(score, 4)
-                else:
-                    a["weighted_score"] = 999.0
-            p["weighted_score"] = p["algorithms"]["dijkstra"]["weighted_score"]
+    # Summary winners
+    plist = list(providers_out.values())
+    cheapest = min(plist, key=lambda p: p["algorithms"]["dijkstra"]["total_tariff_src"])["provider_name"]
+    fastest = min(plist, key=lambda p: p["algorithms"]["dijkstra"]["total_latency_sec"])["provider_name"]
+    min_hops = min(plist, key=lambda p: p["algorithms"]["dijkstra"]["hops"])["provider_name"]
+    best_overall = min(plist, key=lambda p: p["weighted_score"])["provider_name"]
 
-        return results
+    sel_data = providers_out[selected_provider]
+    best_algo = min(sel_data["algorithms"].values(), key=lambda a: a["weighted_score"])["algorithm"]
+
+    wallet_currency = "INR"
+    new_balance_wallet = round(max(0.0, 10_000_000.0 - _convert(amount + sel_data["sender_fee_src"], src_ccy, "INR")), 2)
+
+    run_info = {
+        "src_country": src_country,
+        "dst_country": dst_country,
+        "src_currency": src_ccy,
+        "dst_currency": dst_ccy,
+        "amount": round(amount, 2),
+        "objective": objective,
+        "weights": weights,
+        "selected_provider": selected_provider,
+    }
+    summary = {
+        "cheapest": cheapest,
+        "fastest": fastest,
+        "min_hops": min_hops,
+        "best_overall": best_overall,
+        "best_algorithm": best_algo,
+    }
+
+    return {
+        "provider_data": sel_data,
+        "providers": providers_out,
+        "run": run_info,
+        "summary": summary,
+        "src_country": src_country,
+        "dst_country": dst_country,
+        "src_currency": src_ccy,
+        "dst_currency": dst_ccy,
+        "amount": round(amount, 2),
+        "objective": objective,
+        "wallet_currency": wallet_currency,
+        "new_balance_wallet": new_balance_wallet,
+    }
