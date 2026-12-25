@@ -360,4 +360,63 @@ def process_payment():
 def checkout_international_comparison():
     run_data = session.get("intl_last_run")
     if not run_data:
-        engine = CrossBorderNetworkGraph("IN", "US", 50000.0,
+        engine = CrossBorderNetworkGraph("IN", "US", 50000.0, "INR", "USD", "balanced")
+        providers = engine.evaluate_all_providers()
+        run_data = {
+            "src_country": COUNTRY_MAP["IN"],
+            "dst_country": COUNTRY_MAP["US"],
+            "amount": 50000.0,
+            "src_currency": "INR",
+            "dst_currency": "USD",
+            "method_tier": "EXPRESS",
+            "objective": "balanced",
+            "weights": {"tariff": 0.45, "latency": 0.40, "hops": 0.15},
+            "selected_provider": "WISE",
+            "providers": providers,
+            "prev_balance_wallet": get_current_balance(),
+            "new_balance_wallet": get_current_balance(),
+            "wallet_currency": get_wallet_currency(),
+        }
+
+    providers = run_data["providers"]
+    supported_list = [p for p in providers.values() if p["supported"] and p["algorithms"]["dijkstra"]["success"]]
+
+    def find_winners(items, key_fn):
+        if not items:
+            return []
+        best_val = min(key_fn(x) for x in items)
+        return [x["provider_name"] for x in items if abs(key_fn(x) - best_val) < 1e-6]
+
+    cheapest = find_winners(supported_list, lambda p: p["algorithms"]["dijkstra"]["total_tariff_inr"])
+    fastest = find_winners(supported_list, lambda p: p["algorithms"]["dijkstra"]["total_latency_min"])
+    min_hops = find_winners(supported_list, lambda p: p["algorithms"]["dijkstra"]["hops"])
+    best_overall = find_winners(supported_list, lambda p: p["weighted_score"])
+
+    sel_p = providers.get(run_data["selected_provider"]) or supported_list[0]
+    algo_list = [a for a in sel_p["algorithms"].values() if a["success"]]
+    best_algo_val = min((a["weighted_score"] for a in algo_list), default=999.0)
+    best_algos = [a["algorithm"] for a in algo_list if abs(a["weighted_score"] - best_algo_val) < 1e-6]
+
+    summary_cards = {
+        "cheapest": ", ".join(cheapest) or "N/A",
+        "fastest": ", ".join(fastest) or "N/A",
+        "min_hops": ", ".join(min_hops) or "N/A",
+        "best_overall": ", ".join(best_overall) or "N/A",
+        "best_algorithm": ", ".join(best_algos) or "N/A",
+    }
+
+    return render_template(
+        "intl_comparison.html",
+        run=run_data,
+        providers=providers,
+        summary=summary_cards,
+    )
+
+
+@app.route("/audit_logs")
+def audit_logs():
+    return render_template("audit_logs.html", logs=get_recent_logs(30))
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
