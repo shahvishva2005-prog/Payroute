@@ -111,6 +111,7 @@
         background: #f0fdf4;
         border: 1.5px dashed #6ee7b7;
         border-radius: 1rem;
+        transition: background-color 0.2s ease, border-color 0.2s ease;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .win-badge {
@@ -173,7 +174,7 @@
                 <div class="d-flex gap-2 align-items-center">
                     <div class="btn-group btn-group-sm" role="group" aria-label="Domestic Algorithm Switcher">
                         <button type="button" class="btn btn-success fw-bold" id="btn_dijkstra" onclick="switchDomAlgo('dijkstra')">Dijkstra</button>
-                        <button type="button" class="btn btn-outline-secondary fw-bold" id="btn_greedy" onclick="switchDomAlgo('greedy')">Greedy</button>
+                        <button type="button" class="btn btn-outline-primary fw-bold" id="btn_greedy" onclick="switchDomAlgo('greedy')">Greedy</button>
                         <button type="button" class="btn btn-outline-secondary fw-bold" id="btn_bfs" onclick="switchDomAlgo('bfs')">BFS</button>
                     </div>
                     <button type="button" class="btn btn-sm btn-outline-dark py-1 px-2" onclick="replayAnimation()">
@@ -182,11 +183,13 @@
                 </div>
             </div>
 
-            <!-- Compact Legend Bar -->
+            <!-- Compact Legend Bar (Matches Green / Blue / Gray concept) -->
             <div class="graph-legend mt-3">
-                <span><span class="legend-dot" style="background: #10b981;"></span>Optimal Path (Emerald)</span>
-                <span><span class="legend-line" style="background: #cbd5e1;"></span>Inactive Edge (Gray)</span>
-                <span><span class="legend-dot" style="background: #34d399; box-shadow: 0 0 6px #10b981;"></span>Live Settlement Packet (Pulse)</span>
+                <span><span class="legend-dot" id="legendActiveDot" style="background: #10b981;"></span><span id="legendActiveText">Active Path: Dijkstra (Emerald)</span></span>
+                <span><span class="legend-dot" style="background: #0d6efd;"></span>Greedy (Blue)</span>
+                <span><span class="legend-dot" style="background: #64748b;"></span>BFS (Gray)</span>
+                <span><span class="legend-line" style="background: #cbd5e1;"></span>Inactive Edge</span>
+                <span><span class="legend-dot" id="legendPulseDot" style="background: #34d399; box-shadow: 0 0 6px #10b981;"></span>Live Packet (Pulse)</span>
                 <span><i class="bi bi-info-circle text-muted me-1"></i>Hover node for details</span>
             </div>
 
@@ -196,7 +199,7 @@
             </div>
         </div>
 
-        <!-- Algorithm Comparison Table (No Exec Time / Complexity Columns) -->
+        <!-- Algorithm Comparison Table -->
         <div class="card border-0 shadow-sm bg-white p-3 rounded-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h6 class="fw-bold mb-0">Routing Algorithm Comparison (Evaluated on Same Graph)</h6>
@@ -215,7 +218,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <tr id="row_dijkstra" class="table-success">
+                        <tr id="row_dijkstra" class="table-success" style="cursor: pointer;" onclick="switchDomAlgo('dijkstra')">
                             <td class="fw-bold text-success">{{ dijkstra.algorithm }}</td>
                             <td class="font-monospace text-dark" style="font-size: 0.72rem;">{{ dijkstra.path_display }}</td>
                             <td class="fw-bold text-success tabular-nums" id="cell_tariff_dijkstra">₹{{ "{:,.2f}".format(dijkstra.total_cost) }}</td>
@@ -223,15 +226,15 @@
                             <td id="cell_hops_dijkstra"><span class="badge bg-success">{{ dijkstra.hops }} hops</span></td>
                             <td class="fw-bold tabular-nums" id="cell_score_dijkstra">{{ dijkstra.weighted_score | default('0.00') }}</td>
                         </tr>
-                        <tr id="row_greedy">
+                        <tr id="row_greedy" style="cursor: pointer;" onclick="switchDomAlgo('greedy')">
                             <td class="fw-bold text-primary">{{ greedy.algorithm }}</td>
                             <td class="font-monospace text-muted" style="font-size: 0.72rem;">{{ greedy.path_display }}</td>
                             <td class="fw-bold text-dark tabular-nums" id="cell_tariff_greedy">₹{{ "{:,.2f}".format(greedy.total_cost) }}</td>
                             <td class="tabular-nums" id="cell_lat_greedy">{{ greedy.total_latency }} ms</td>
-                            <td id="cell_hops_greedy"><span class="badge bg-secondary">{{ greedy.hops }} hops</span></td>
+                            <td id="cell_hops_greedy"><span class="badge bg-primary">{{ greedy.hops }} hops</span></td>
                             <td class="fw-bold tabular-nums" id="cell_score_greedy">{{ greedy.weighted_score | default('0.00') }}</td>
                         </tr>
-                        <tr id="row_bfs">
+                        <tr id="row_bfs" style="cursor: pointer;" onclick="switchDomAlgo('bfs')">
                             <td class="fw-bold text-secondary">{{ bfs.algorithm }}</td>
                             <td class="font-monospace text-muted" style="font-size: 0.72rem;">{{ bfs.path_display }}</td>
                             <td class="fw-bold text-dark tabular-nums" id="cell_tariff_bfs">₹{{ "{:,.2f}".format(bfs.total_cost) }}</td>
@@ -247,14 +250,14 @@
 
     <!-- Right Column: Clearing Receipt Card + Balance Summary Card -->
     <div class="col-lg-4 d-flex flex-column gap-3">
-        <!-- Dashed Emerald Clearing Receipt Card -->
-        <div class="receipt-card shadow-sm p-4">
-            <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-success-subtle">
-                <span class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center" style="width: 22px; height: 22px; font-size: 0.72rem;">
+        <!-- Dashed Clearing Receipt Card -->
+        <div class="receipt-card shadow-sm p-4" id="receiptCard">
+            <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-success-subtle" id="receiptHeader">
+                <span class="rounded-circle bg-success text-white d-inline-flex align-items-center justify-content-center" id="receiptIcon" style="width: 22px; height: 22px; font-size: 0.72rem;">
                     <i class="bi bi-check-lg"></i>
                 </span>
                 <h6 class="fw-bold mb-0 text-uppercase text-dark" style="letter-spacing: 0.04em;">
-                    Clearing Receipt &bull; <span class="text-success">SUCCESS</span>
+                    Clearing Receipt &bull; <span class="text-success" id="receiptStatusText">SUCCESS</span>
                 </h6>
             </div>
 
@@ -350,6 +353,58 @@ const domAlgos = {
     greedy: {{ (greedy | default({})) | tojson | safe }},
     bfs: {{ (bfs | default({})) | tojson | safe }}
 };
+
+const domTheme = {
+    dijkstra: {
+        label: "Active Path: Dijkstra (Emerald)",
+        stroke: "#10b981",
+        glow: "rgba(16, 185, 129, 0.45)",
+        nodeBg: "#ecfdf5",
+        textDark: "#047857",
+        pillBg: "#ecfdf5",
+        receiptBg: "#f0fdf4",
+        receiptBorder: "#6ee7b7",
+        activeBtn: "btn-success",
+        outlineBtn: "btn-outline-success",
+        rowClass: "table-success",
+        textClass: "text-success",
+        bgClass: "bg-success",
+        borderSubtle: "border-success-subtle"
+    },
+    greedy: {
+        label: "Active Path: Greedy (Blue)",
+        stroke: "#0d6efd",
+        glow: "rgba(13, 110, 253, 0.45)",
+        nodeBg: "#eff6ff",
+        textDark: "#1d4ed8",
+        pillBg: "#eff6ff",
+        receiptBg: "#eff6ff",
+        receiptBorder: "#93c5fd",
+        activeBtn: "btn-primary",
+        outlineBtn: "btn-outline-primary",
+        rowClass: "table-primary",
+        textClass: "text-primary",
+        bgClass: "bg-primary",
+        borderSubtle: "border-primary-subtle"
+    },
+    bfs: {
+        label: "Active Path: BFS (Gray)",
+        stroke: "#64748b",
+        glow: "rgba(100, 116, 139, 0.45)",
+        nodeBg: "#f1f5f9",
+        textDark: "#334155",
+        pillBg: "#f1f5f9",
+        receiptBg: "#f8fafc",
+        receiptBorder: "#94a3b8",
+        activeBtn: "btn-secondary",
+        outlineBtn: "btn-outline-secondary",
+        rowClass: "table-secondary",
+        textClass: "text-secondary",
+        bgClass: "bg-secondary",
+        borderSubtle: "border-secondary-subtle"
+    }
+};
+
 const edgeWeights = {{ (edge_weights | default({})) | tojson | safe }};
 const edgeLatencies = {{ (edge_latencies | default({})) | tojson | safe }};
 const switchKey = "{{ 'Card_Switch_Rail' if mode == 'Card' else ('RBI_NEFT_Grid' if mode == 'Netbanking' else 'NPCI_Switch_Rail') }}";
@@ -401,6 +456,7 @@ function applyWinnerBadges() {
 function switchDomAlgo(key) {
     currentDomKey = key;
     const res = domAlgos[key];
+    const theme = domTheme[key];
     activePath = res.path || [];
     currentSegIndex = 0;
     segProgress = 0.0;
@@ -408,14 +464,33 @@ function switchDomAlgo(key) {
     ['dijkstra', 'greedy', 'bfs'].forEach(k => {
         const btn = document.getElementById('btn_' + k);
         const row = document.getElementById('row_' + k);
+        const t = domTheme[k];
         if (k === key) {
-            btn.className = 'btn btn-success fw-bold';
-            row.classList.add('table-success');
+            btn.className = `btn ${t.activeBtn} fw-bold`;
+            row.className = t.rowClass;
         } else {
-            btn.className = 'btn btn-outline-secondary fw-bold';
-            row.classList.remove('table-success');
+            btn.className = `btn ${t.outlineBtn} fw-bold`;
+            row.className = '';
         }
     });
+
+    // Update legend active indicator
+    const legendDot = document.getElementById('legendActiveDot');
+    const legendText = document.getElementById('legendActiveText');
+    const legendPulse = document.getElementById('legendPulseDot');
+    legendDot.style.background = theme.stroke;
+    legendText.innerText = theme.label;
+    legendPulse.style.background = theme.stroke;
+    legendPulse.style.boxShadow = `0 0 6px ${theme.stroke}`;
+
+    // Update receipt theme
+    const rcptCard = document.getElementById('receiptCard');
+    rcptCard.style.background = theme.receiptBg;
+    rcptCard.style.borderColor = theme.receiptBorder;
+    document.getElementById('receiptHeader').className = `d-flex align-items-center gap-2 mb-3 pb-2 border-bottom ${theme.borderSubtle}`;
+    document.getElementById('receiptIcon').className = `rounded-circle ${theme.bgClass} text-white d-inline-flex align-items-center justify-content-center`;
+    document.getElementById('receiptStatusText').className = theme.textClass;
+    document.getElementById('recFee').className = `${theme.textClass} tabular-nums`;
 
     const ded = baseAmt + res.total_cost;
     const nb = prevBal - ded;
@@ -505,7 +580,7 @@ function getWeightDisplay(u, v) {
     return `₹${Number(w).toFixed(2)} • ${Math.round(l)}ms`;
 }
 
-function drawEdgePill(u, v, text, isCurrent) {
+function drawEdgePill(u, v, text, isCurrent, theme) {
     const dx = v.x - u.x, dy = v.y - u.y;
     const len = Math.max(1, Math.hypot(dx, dy));
     const nx = -dy / len, ny = dx / len;
@@ -517,14 +592,14 @@ function drawEdgePill(u, v, text, isCurrent) {
     const tw = ctx.measureText(text).width + 10;
     const th = 15;
     drawRoundedRect(ctx, midX - tw / 2, midY - th / 2, tw, th, 7.5);
-    ctx.fillStyle = isCurrent ? "#ecfdf5" : "rgba(255,255,255,0.9)";
+    ctx.fillStyle = isCurrent ? theme.pillBg : "rgba(255,255,255,0.9)";
     ctx.fill();
     if (isCurrent) {
-        ctx.strokeStyle = "#10b981";
+        ctx.strokeStyle = theme.stroke;
         ctx.lineWidth = 1;
         ctx.stroke();
     }
-    ctx.fillStyle = isCurrent ? "#047857" : "#94a3b8";
+    ctx.fillStyle = isCurrent ? theme.textDark : "#94a3b8";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, midX, midY);
@@ -532,9 +607,10 @@ function drawEdgePill(u, v, text, isCurrent) {
 
 function renderGraph() {
     if (!ctx) return;
+    const theme = domTheme[currentDomKey] || domTheme.dijkstra;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Draw inactive edges first, then glowing active green path edges
+    // Draw inactive edges first, then glowing active path edges in algorithm color
     [false, true].forEach(activePass => {
         edges.forEach(e => {
             const isCurrent = isPathEdge(e.from, e.to);
@@ -546,17 +622,17 @@ function renderGraph() {
             ctx.beginPath();
             ctx.moveTo(u.x, u.y);
             ctx.lineTo(v.x, v.y);
-            ctx.strokeStyle = isCurrent ? "#10b981" : "#e2e8f0";
+            ctx.strokeStyle = isCurrent ? theme.stroke : "#e2e8f0";
             ctx.lineWidth = isCurrent ? 4.0 : 1.4;
             if (isCurrent) {
-                ctx.shadowColor = "rgba(16, 185, 129, 0.45)";
+                ctx.shadowColor = theme.glow;
                 ctx.shadowBlur = 9;
             }
             ctx.stroke();
             ctx.restore();
 
             if (isCurrent) {
-                drawEdgePill(u, v, getWeightDisplay(e.from, e.to), true);
+                drawEdgePill(u, v, getWeightDisplay(e.from, e.to), true, theme);
             }
         });
     });
@@ -570,13 +646,13 @@ function renderGraph() {
             ctx.beginPath();
             ctx.moveTo(u.x, u.y);
             ctx.lineTo(v.x, v.y);
-            ctx.strokeStyle = "#10b981";
+            ctx.strokeStyle = theme.stroke;
             ctx.lineWidth = 4.0;
-            ctx.shadowColor = "rgba(16, 185, 129, 0.45)";
+            ctx.shadowColor = theme.glow;
             ctx.shadowBlur = 9;
             ctx.stroke();
             ctx.restore();
-            drawEdgePill(u, v, getWeightDisplay(uId, vId), true);
+            drawEdgePill(u, v, getWeightDisplay(uId, vId), true, theme);
         }
     }
 
@@ -586,18 +662,18 @@ function renderGraph() {
         ctx.save();
         ctx.beginPath();
         ctx.arc(n.x, n.y, 22, 0, Math.PI * 2);
-        ctx.fillStyle = inPath ? "#ecfdf5" : "#ffffff";
+        ctx.fillStyle = inPath ? theme.nodeBg : "#ffffff";
         if (inPath) {
-            ctx.shadowColor = "rgba(16, 185, 129, 0.35)";
+            ctx.shadowColor = theme.glow;
             ctx.shadowBlur = 10;
         }
         ctx.fill();
         ctx.lineWidth = inPath ? 3.0 : 1.8;
-        ctx.strokeStyle = inPath ? "#10b981" : "#475569";
+        ctx.strokeStyle = inPath ? theme.stroke : "#475569";
         ctx.stroke();
         ctx.restore();
 
-        ctx.fillStyle = inPath ? "#047857" : "#0f172a";
+        ctx.fillStyle = inPath ? theme.textDark : "#0f172a";
         ctx.font = "bold 9.5px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -607,7 +683,7 @@ function renderGraph() {
         ctx.fillText(n.label, n.x, n.y + 31);
     }
 
-    // Segment-by-segment glowing packet animation along active green route
+    // Segment-by-segment glowing packet animation along active route
     if (activePath.length > 1) {
         const totalSegs = activePath.length - 1;
         if (currentSegIndex >= totalSegs) currentSegIndex = 0;
@@ -628,8 +704,8 @@ function renderGraph() {
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(px, py, 6.5, 0, Math.PI * 2);
-                ctx.fillStyle = "#10b981";
-                ctx.shadowColor = "#10b981";
+                ctx.fillStyle = theme.stroke;
+                ctx.shadowColor = theme.stroke;
                 ctx.shadowBlur = 12;
                 ctx.fill();
                 ctx.strokeStyle = "#ffffff";
@@ -661,6 +737,7 @@ if (canvas) {
         }
 
         if (hit) {
+            const theme = domTheme[currentDomKey] || domTheme.dijkstra;
             canvas.style.cursor = 'pointer';
             tooltip.style.display = 'block';
             tooltip.style.left = `${Math.min(rect.width - 210, (hit.x / scaleX) + 18)}px`;
@@ -669,8 +746,8 @@ if (canvas) {
             tooltip.innerHTML = `
                 <div class="fw-bold text-dark mb-1">${hit.code} <span class="text-muted fw-normal">(${hit.label})</span></div>
                 <div class="text-muted">${hit.role}</div>
-                <div class="small mt-1 ${active ? 'text-success fw-semibold' : 'text-secondary'}">
-                    ${active ? '● Active Optimal Route Node' : '○ Alternate Evaluated Node'}
+                <div class="small mt-1 ${active ? theme.textClass + ' fw-semibold' : 'text-secondary'}">
+                    ${active ? '● Active Route Node' : '○ Alternate Evaluated Node'}
                 </div>
             `;
         } else {
@@ -701,7 +778,7 @@ function downloadDomPNG() {
     r.fillText("Amount Cleared: INR {{ '{:,.2f}'.format(amount | default(0)) }}", 20, 90);
     r.fillText("Algorithm: " + res.algorithm, 20, 115);
     r.fillText("Network Tariff: INR " + res.total_cost.toFixed(2) + " | Latency: " + res.total_latency + " ms | Hops: " + res.hops, 20, 140);
-    r.font = "10px monospace"; r.fillStyle = "#059669";
+    r.font = "10px monospace"; r.fillStyle = (domTheme[currentDomKey] || domTheme.dijkstra).textDark;
     r.fillText(res.path_display, 20, 175);
     const link = document.createElement('a');
     link.download = "PayRoute_Domestic_Receipt.png";
