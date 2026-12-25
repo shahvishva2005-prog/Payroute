@@ -65,7 +65,6 @@
                             <th>Latency</th>
                             <th>Hops</th>
                             <th>Weighted Score</th>
-                            <th>Exec Time</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -76,7 +75,6 @@
                             <td>{{ dijkstra.total_latency }} ms</td>
                             <td><span class="badge bg-success">{{ dijkstra.hops }} hops</span></td>
                             <td class="fw-bold">{{ dijkstra.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ dijkstra.exec_time_us | default(0) }} µs</td>
                         </tr>
                         <tr id="row_greedy">
                             <td class="fw-bold text-primary">{{ greedy.algorithm }}</td>
@@ -85,7 +83,6 @@
                             <td>{{ greedy.total_latency }} ms</td>
                             <td><span class="badge bg-secondary">{{ greedy.hops }} hops</span></td>
                             <td class="fw-bold">{{ greedy.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ greedy.exec_time_us | default(0) }} µs</td>
                         </tr>
                         <tr id="row_bfs">
                             <td class="fw-bold text-secondary">{{ bfs.algorithm }}</td>
@@ -94,7 +91,6 @@
                             <td>{{ bfs.total_latency }} ms</td>
                             <td><span class="badge bg-secondary">{{ bfs.hops }} hops</span></td>
                             <td class="fw-bold">{{ bfs.weighted_score | default('0.00') }}</td>
-                            <td class="font-monospace">{{ bfs.exec_time_us | default(0) }} µs</td>
                         </tr>
                     </tbody>
                 </table>
