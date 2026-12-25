@@ -68,7 +68,6 @@
                             <th>Tariff ({{ src_currency }}{% if src_currency != 'INR' %} / INR{% endif %})</th>
                             <th>Est. Latency</th>
                             <th>Hops</th>
-                            <th>Exec Time</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -83,7 +82,6 @@
                             </td>
                             <td>{{ a.latency_display }}</td>
                             <td><span class="badge bg-secondary">{{ a.hops }} hops</span></td>
-                            <td>{{ a.exec_time_us }} µs</td>
                         </tr>
                         {% endfor %}
                     </tbody>
