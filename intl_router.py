@@ -135,7 +135,7 @@ class CrossBorderNetworkGraph:
             def w_lat(base_min: float) -> float:
                 return round(base_min * random.uniform(0.6, 1.6), 4)
 
-            # Primary 7-hop Wise route (dynamic ~36-96 sec total, never fixed at 60 sec)
+            # Primary 7-hop Wise route (dynamic ~36-96 sec total)
             add_edge("SENDER", "ORIGIN_BANK", 30 * s, w_lat(0.10), "Funding Initiation")
             add_edge("ORIGIN_BANK", "LOCAL_COLL", 45 * s, w_lat(0.15), self.src_rail["short"])
             add_edge("LOCAL_COLL", "WISE_HUB", 95 * s, w_lat(0.20), "Wise Local Collection")
