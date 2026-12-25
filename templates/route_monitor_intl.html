@@ -1,3 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
 {% set _algos = provider_data.algorithms %}
 {% set _d = _algos.dijkstra %}
 {% set _g = _algos.greedy %}
@@ -13,71 +15,151 @@
 {% set _min_hops = [_d.hops, _g.hops, _b.hops] | min %}
 {% set _min_score = [_d.weighted_score, _g.weighted_score, _b.weighted_score] | min %}
 
-<div class="card border-0 shadow-sm rounded-4 mb-4">
-    <div class="card-body p-4">
-        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <h5 class="fw-bold mb-0">
-                Routing Algorithm Comparison (Evaluated on {{ provider_data.provider_name }} Graph &bull; {{ objective | upper }})
-            </h5>
-            <span class="badge bg-info-subtle text-primary border border-info-subtle px-3 py-2 fw-semibold">
-                {{ src_currency }} / INR Scale
-            </span>
+<div class="py-3">
+    <!-- Top Status Header -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
+        <div class="p-4 text-white" style="background: linear-gradient(135deg, #0b192c 0%, #1e3e62 100%);">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-success px-3 py-1 fw-bold">
+                            <i class="bi bi-check-circle-fill me-1"></i> CLEARED
+                        </span>
+                        <span class="badge bg-info text-dark fw-bold px-2 py-1">{{ provider_data.provider_name }}</span>
+                        <span class="badge bg-warning text-dark fw-bold px-2 py-1">{{ objective | upper }}</span>
+                    </div>
+                    <h4 class="fw-bold mb-1">
+                        {{ src_country.flag | default('🌐') }} {{ src_country.name }} ➔ {{ dst_country.flag | default('🌐') }} {{ dst_country.name }}
+                    </h4>
+                    <small class="text-white-50">
+                        {{ provider_data.architecture }} &bull;
+                        {% if provider_data.swift_standard %}{{ provider_data.swift_standard }} &bull; Charge: {{ provider_data.charge_bearer | default('SHA') }} &bull; {% endif %}
+                        Indicative FX: 1 {{ src_currency }} = {{ provider_data.fx_rate }} {{ dst_currency }}
+                    </small>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="/checkout/international/comparison" class="btn btn-warning btn-sm fw-bold">
+                        <i class="bi bi-bar-chart-fill me-1"></i> Compare All Providers
+                    </a>
+                    <a href="/checkout/international/gateway?method={{ method_tier | default('EXPRESS') }}" class="btn btn-outline-light btn-sm">
+                        <i class="bi bi-arrow-left me-1"></i> New Transfer
+                    </a>
+                    <a href="/audit_logs" class="btn btn-outline-light btn-sm">
+                        <i class="bi bi-journal-text me-1"></i> Audit Logs
+                    </a>
+                </div>
+            </div>
         </div>
 
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th style="min-width: 150px;">Algorithm</th>
-                        <th style="min-width: 280px;">Computed Route Path</th>
-                        <th style="min-width: 150px;">Tariff ({{ src_currency }} / INR)</th>
-                        <th style="min-width: 130px;">Latency</th>
-                        <th style="min-width: 100px;">Hops</th>
-                        <th style="min-width: 130px;">Weighted Score</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for label, color_cls, a in _rows %}
-                    {% set _is_best = (a.weighted_score == _min_score) %}
-                    {% set _is_cheapest = (a.total_tariff_src == _min_tariff) %}
-                    {% set _is_fastest = (a.total_latency_sec == _min_latency) %}
-                    {% set _is_fewest = (a.hops == _min_hops) %}
-                    <tr class="{% if _is_best %}table-success{% endif %}">
-                        <td class="fw-bold {{ color_cls }}">{{ label }}</td>
-                        <td class="font-monospace small text-muted">{{ a.path_display }}</td>
-                        <td>
-                            <span class="fw-bold {% if _is_cheapest %}text-success{% else %}text-dark{% endif %}">
-                                {{ src_currency }} {{ "{:,.2f}".format(a.total_tariff_src) }}
-                            </span>
-                            <small class="text-muted d-block">(₹{{ "{:,.1f}".format(a.total_tariff_inr) }})</small>
-                            {% if _is_cheapest %}
-                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle mt-1">Cheapest</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <span class="fw-semibold">{{ a.latency_display }}</span>
-                            {% if _is_fastest %}
-                            <br><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle mt-1">Fastest</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <span class="badge rounded-pill {% if _is_best %}bg-success{% else %}bg-secondary{% endif %}">
-                                {{ a.hops }} hops
-                            </span>
-                            {% if _is_fewest %}
-                            <br><span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle mt-1">Fewest</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <span class="fw-bold">{{ "%.4f" | format(a.weighted_score) }}</span>
-                            {% if _is_best %}
-                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle ms-1">Best</span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <!-- Summary Metrics Strip -->
+        <div class="card-body bg-white p-4">
+            <div class="row g-3 text-center">
+                <div class="col-md-3 col-6">
+                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Transfer Amount</small>
+                    <div class="fs-5 fw-bold text-dark">{{ src_currency }} {{ "{:,.2f}".format(amount) }}</div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Optimal Tariff (Dijkstra)</small>
+                    <div class="fs-5 fw-bold text-success">{{ src_currency }} {{ "{:,.2f}".format(provider_data.sender_fee_src) }}</div>
+                    <small class="text-muted">₹{{ "{:,.2f}".format(_d.total_tariff_inr) }} INR</small>
+                </div>
+                <div class="col-md-3 col-6">
+                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Est. Recipient Payout</small>
+                    <div class="fs-5 fw-bold text-primary">{{ dst_currency }} {{ "{:,.2f}".format(provider_data.estimated_recipient_amount) }}</div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.7rem;">Updated Wallet Balance</small>
+                    <div class="fs-5 fw-bold text-dark">{{ wallet_currency }} {{ "{:,.2f}".format(new_balance_wallet) }}</div>
+                    <small class="text-muted">Prev: {{ wallet_currency }} {{ "{:,.2f}".format(prev_balance_wallet) }}</small>
+                </div>
+            </div>
         </div>
     </div>
-</div>
+
+    <!-- Interactive Multi-Hop Graph Visualization -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0">Cross-Border Multi-Hop Graph ({{ provider_data.provider_name }})</h5>
+                    <small class="text-muted">Select an algorithm below to highlight its computed route across the same network.</small>
+                </div>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-success fw-semibold" onclick="highlightAlgo('dijkstra', '#198754')">Dijkstra</button>
+                    <button type="button" class="btn btn-outline-primary fw-semibold" onclick="highlightAlgo('greedy', '#0d6efd')">Greedy</button>
+                    <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="highlightAlgo('bfs', '#6c757d')">BFS</button>
+                </div>
+            </div>
+
+            <div class="border rounded-4 bg-light p-2 overflow-auto">
+                <svg id="intlRouteSvg" viewBox="0 0 940 460" style="width: 100%; min-width: 780px; height: auto;">
+                    <defs>
+                        <marker id="arrowDefault" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#94a3b8"></path>
+                        </marker>
+                        <marker id="arrowActive" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+                            <path d="M0,0 L0,6 L8,3 z" fill="#198754"></path>
+                        </marker>
+                    </defs>
+
+                    <!-- Edges -->
+                    {% for e in provider_data.edges %}
+                    {% set u = provider_data.nodes[e.from] %}
+                    {% set v = provider_data.nodes[e.to] %}
+                    {% set mx = (u.x + v.x) / 2 %}
+                    {% set my = (u.y + v.y) / 2 %}
+                    <g class="graph-edge" data-from="{{ e.from }}" data-to="{{ e.to }}">
+                        <line x1="{{ u.x }}" y1="{{ u.y }}" x2="{{ v.x }}" y2="{{ v.y }}"
+                              stroke="#cbd5e1" stroke-width="3" marker-end="url(#arrowDefault)"></line>
+                        <rect x="{{ mx - 44 }}" y="{{ my - 13 }}" width="88" height="26" rx="6" fill="#ffffff" stroke="#e2e8f0"></rect>
+                        <text x="{{ mx }}" y="{{ my - 1 }}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0f172a">
+                            {{ src_currency }} {{ "{:,.2f}".format(e.tariff_src) }}
+                        </text>
+                        <text x="{{ mx }}" y="{{ my + 10 }}" text-anchor="middle" font-size="8.5" fill="#64748b">
+                            {{ e.latency_str }}
+                        </text>
+                    </g>
+                    {% endfor %}
+
+                    <!-- Nodes -->
+                    {% for nid, n in provider_data.nodes.items() %}
+                    <g class="graph-node" data-id="{{ nid }}" transform="translate({{ n.x }}, {{ n.y }})">
+                        <rect x="-58" y="-26" width="116" height="52" rx="12" fill="#ffffff" stroke="#0f172a" stroke-width="2"></rect>
+                        <text x="0" y="-4" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">{{ n.label[:19] }}</text>
+                        <text x="0" y="12" text-anchor="middle" font-size="8.5" fill="#64748b">{{ n.sub[:20] }}</text>
+                    </g>
+                    {% endfor %}
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- Domestic-Style Routing Algorithm Comparison Table -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h5 class="fw-bold mb-0">
+                    Routing Algorithm Comparison (Evaluated on {{ provider_data.provider_name }} Graph &bull; {{ objective | upper }})
+                </h5>
+                <span class="badge bg-info-subtle text-primary border border-info-subtle px-3 py-2 fw-semibold">
+                    {{ src_currency }} / INR Scale
+                </span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="min-width: 155px;">Algorithm</th>
+                            <th style="min-width: 280px;">Computed Route Path</th>
+                            <th style="min-width: 150px;">Tariff ({{ src_currency }} / INR)</th>
+                            <th style="min-width: 120px;">Latency</th>
+                            <th style="min-width: 100px;">Hops</th>
+                            <th style="min-width: 130px;">Weighted Score</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for label, color_cls, a in _rows %}
+                        {% set _is_best = (a.weighted_score == _min_score) %}
+                        {% set _is_cheapest = (a.total_tariff_src == _min_tariff) %}
+                        {% set _is_fastest = (
