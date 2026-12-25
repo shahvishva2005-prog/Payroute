@@ -134,10 +134,16 @@ def process_payment():
             w_l = float(request.form.get("weight_latency", 0.40))
             w_h = float(request.form.get("weight_hops", 0.15))
             w_sum = (w_t + w_l + w_h) or 1.0
-            weights = {"tariff": round(w_t / w_sum, 4), "latency": round(w_l / w_sum, 4), "hops": round(w_h / w_sum, 4)}
+            weights = {
+                "tariff": round(w_t / w_sum, 4),
+                "latency": round(w_l / w_sum, 4),
+                "hops": round(w_h / w_sum, 4),
+            }
 
             network = load_network_from_db()
-            algos = network.evaluate_domestic_all(selected_payer_bank, selected_escrow_bank, payment_mode, objective, weights)
+            algos = network.evaluate_domestic_all(
+                selected_payer_bank, selected_escrow_bank, payment_mode, objective, weights
+            )
             dijkstra_res = algos["dijkstra"]
             greedy_res = algos["greedy"]
             bfs_res = algos["bfs"]
@@ -150,13 +156,17 @@ def process_payment():
                     status="FAILED",
                     corridor=corridor,
                     amount=amount,
-                    reason=f"Insufficient Account Liquidity: Amount + Tariff requires ₹{total_deducted:,.2f}, available balance is ₹{current_balance:,.2f}.",
+                    reason=(
+                        f"Insufficient Account Liquidity: Amount + Tariff requires "
+                        f"₹{total_deducted:,.2f}, available balance is ₹{current_balance:,.2f}."
+                    ),
                 )
 
             conn = get_connection()
             cur = conn.cursor()
             cur.execute(
-                "SELECT source_node, target_node, cost_inr, latency_ms FROM routing_edges WHERE payment_channel = ? AND corridor = 'DOMESTIC'",
+                "SELECT source_node, target_node, cost_inr, latency_ms FROM routing_edges "
+                "WHERE payment_channel = ? AND corridor = 'DOMESTIC'",
                 (payment_mode,),
             )
             rows = cur.fetchall()
@@ -216,7 +226,10 @@ def process_payment():
             dst_currency = (request.form.get("destination_currency") or dst_info["currency"]).upper()
             method_tier = (request.form.get("method_tier") or "EXPRESS").upper()
             objective = (request.form.get("objective") or "balanced").lower()
-            selected_provider = (request.form.get("provider_code") or ("TRADITIONAL" if method_tier == "ECONOMY" else "WISE")).upper()
+            selected_provider = (
+                request.form.get("provider_code")
+                or ("TRADITIONAL" if method_tier == "ECONOMY" else "WISE")
+            ).upper()
             swift_standard = (request.form.get("swift_standard") or "ISO20022").upper()
             charge_bearer = (request.form.get("charge_bearer") or "SHA").upper()
 
@@ -249,7 +262,6 @@ def process_payment():
             total_deducted_src = round(amount + sender_fee_src, 2)
             total_deducted_inr = round(total_deducted_src * inr_per_src, 2)
 
-            # Only block if the user explicitly set a custom lower balance via the modal; otherwise auto-replenish demo liquidity
             if session.get("custom_balance_enforced") and total_deducted_inr > current_balance:
                 log_transaction(
                     round(amount * inr_per_src, 2),
@@ -264,7 +276,10 @@ def process_payment():
                     status="FAILED",
                     corridor="INTERNATIONAL",
                     amount=amount,
-                    reason=f"Insufficient Account Liquidity: Transfer + sender fee requires ₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}.",
+                    reason=(
+                        f"Insufficient Account Liquidity: Transfer + sender fee requires "
+                        f"₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}."
+                    ),
                 )
 
             if total_deducted_inr > current_balance:
