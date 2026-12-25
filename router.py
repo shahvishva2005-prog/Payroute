@@ -40,19 +40,18 @@ def _mode_scale(mode: str) -> tuple[float, float]:
 
 def build_domestic_graph(payer_bank: str, escrow_bank: str, mode: str = "UPI"):
     """
-    Builds a directed domestic payment graph with realistic trade-offs so that
-    Dijkstra, Greedy, and BFS evaluate competing paths between payer_bank and
+    Builds a directed domestic payment graph with deliberate trade-offs so that
+    Dijkstra, Greedy, and BFS evaluate distinct paths between payer_bank and
     the clearing switch.
     """
     switch_node = get_switch_node(mode)
     t_mult, l_mult = _mode_scale(mode)
 
-    # Pick two distinct intermediary banks (not the payer or receiver)
     candidates = [b for b in BANK_NODES if b not in (payer_bank, escrow_bank)]
     optimal_hub = candidates[0]   # Used by Dijkstra (cheaper 2-leg path)
     greedy_trap = candidates[1]   # Used by Greedy (cheap leg 1, expensive leg 2)
 
-    edges = {}  # (u, v) -> {"cost": float, "latency": float}
+    edges = {}
 
     def add_edge(u: str, v: str, cost: float, latency: float):
         edges[(u, v)] = {
@@ -75,7 +74,7 @@ def build_domestic_graph(payer_bank: str, escrow_bank: str, mode: str = "UPI"):
     add_edge(payer_bank, greedy_trap, 0.08, 6.0)
     add_edge(greedy_trap, switch_node, 1.35, 36.0)   # Combined: 1.43, 42 ms
 
-    # Additional background interbank links for richer alternate paths
+    # Additional background interbank link
     if len(candidates) >= 3:
         extra_hub = candidates[2]
         add_edge(payer_bank, extra_hub, 0.35, 14.0)
@@ -86,7 +85,6 @@ def build_domestic_graph(payer_bank: str, escrow_bank: str, mode: str = "UPI"):
     add_edge(switch_node, escrow_bank, 0.18, 8.0)
     add_edge(escrow_bank, "Merchant", 0.06, 5.0)
 
-    # Build adjacency list + flat lookup dicts for the frontend canvas
     adj = {}
     edge_weights = {}
     edge_latencies = {}
@@ -108,7 +106,6 @@ def _edge_objective_cost(cost: float, latency: float, objective: str) -> float:
         return cost
     if obj == "latency":
         return latency
-    # Balanced: normalize fee & latency roughly to the same scale
     return (0.55 * cost) + (0.015 * latency) + 0.05
 
 
@@ -186,8 +183,8 @@ def _bfs(adj: dict, start: str, goal: str) -> list[str]:
     return []
 
 
-def _attach_weighted_scores(results: list[dict], objective: str):
-    w = OBJECTIVE_WEIGHTS.get((objective or "balanced").lower(), OBJECTIVE_WEIGHTS["balanced"])
+def _attach_weighted_scores(results: list[dict], objective: str, custom_weights: dict | None = None):
+    w = custom_weights or OBJECTIVE_WEIGHTS.get((objective or "balanced").lower(), OBJECTIVE_WEIGHTS["balanced"])
     max_t = max((r["total_cost"] for r in results), default=1.0) or 1.0
     max_l = max((r["total_latency"] for r in results), default=1.0) or 1.0
     max_h = max((r["hops"] for r in results), default=1.0) or 1.0
@@ -197,7 +194,9 @@ def _attach_weighted_scores(results: list[dict], objective: str):
         norm_l = r["total_latency"] / max_l
         norm_h = r["hops"] / max_h
         r["weighted_score"] = round(
-            w["tariff"] * norm_t + w["latency"] * norm_l + w["hops"] * norm_h,
+            w.get("tariff", 0.45) * norm_t
+            + w.get("latency", 0.40) * norm_l
+            + w.get("hops", 0.15) * norm_h,
             4,
         )
 
@@ -207,15 +206,13 @@ def compute_domestic_routes(
     escrow_bank: str,
     mode: str = "UPI",
     objective: str = "balanced",
+    weights: dict | None = None,
 ) -> dict:
-    """
-    Runs Dijkstra, Greedy, and BFS on the domestic graph and returns all data
-    needed by templates/route_monitor.html.
-    """
     adj, edge_weights, edge_latencies, switch_node = build_domestic_graph(
         payer_bank, escrow_bank, mode
     )
-    rail_label = "RuPay" if mode.lower() == "card" else ("NEFT" if mode.lower() == "netbanking" else "UPI")
+    mode_l = (mode or "UPI").lower()
+    rail_label = "RuPay" if mode_l == "card" else ("NEFT" if mode_l == "netbanking" else "UPI")
 
     dijkstra_path = _dijkstra(adj, "Customer", "Merchant", objective)
     greedy_path = _greedy(adj, "Customer", "Merchant", objective)
@@ -225,7 +222,7 @@ def compute_domestic_routes(
     greedy_res = _summarize_path(f"Greedy ({rail_label} Local-First)", greedy_path, adj)
     bfs_res = _summarize_path(f"BFS ({rail_label} Min-Hop Queue)", bfs_path, adj)
 
-    _attach_weighted_scores([dijkstra_res, greedy_res, bfs_res], objective)
+    _attach_weighted_scores([dijkstra_res, greedy_res, bfs_res], objective, weights)
 
     return {
         "dijkstra": dijkstra_res,
@@ -251,6 +248,7 @@ class DomesticNetwork:
             escrow_bank=escrow_bank,
             mode=payment_mode,
             objective=objective,
+            weights=weights,
         )
         return {
             "dijkstra": routes["dijkstra"],
