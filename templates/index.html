@@ -1,5 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
+<style>
+    .payroute-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.5rem;
+        align-items: stretch;
+    }
+    .payroute-equal-card {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 270px;
+        background: #ffffff;
+        border-radius: 1rem;
+        padding: 1.5rem;
+        box-shadow: 0 0.125rem 0.5rem rgba(15, 23, 42, 0.08);
+        border: 1px solid #e2e8f0;
+    }
+    .payroute-equal-card.card-featured {
+        border: 1px solid #fde68a;
+    }
+    .payroute-equal-card p {
+        flex-grow: 1;
+        margin-bottom: 1.5rem;
+    }
+    .payroute-equal-card .card-action-btn {
+        margin-top: auto;
+        width: 100%;
+    }
+    @media (max-width: 991px) {
+        .payroute-cards-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
 <div class="container py-5">
     <!-- Hero Header -->
     <div class="text-center mb-5">
@@ -13,57 +49,51 @@
         </p>
     </div>
 
-    <!-- Three Equal-Height Feature Cards -->
-    <div class="row g-4 align-items-stretch">
+    <!-- Three Equal-Size Feature Cards -->
+    <div class="payroute-cards-grid">
         <!-- Card 1: Domestic Graph Router -->
-        <div class="col-md-4 d-flex">
-            <div class="card border-0 shadow-sm rounded-4 p-4 h-100 w-100 d-flex flex-column bg-white">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <span class="badge bg-success-subtle text-success fw-bold px-2 py-1" style="font-size: 0.7rem;">GRAPH ROUTING</span>
-                    <i class="bi bi-geo-alt-fill text-success fs-4"></i>
-                </div>
-                <h5 class="fw-bold text-dark mb-2">India Interbank Graph</h5>
-                <p class="text-muted small mb-4">
-                    Routes transactions across NPCI UPI Switch, RuPay Card Rail, and RBI NEFT Grid using Dijkstra, Greedy, and BFS across 7 Indian commercial banks.
-                </p>
-                <a href="/checkout" class="btn btn-outline-success fw-semibold w-100 mt-auto">
-                    <i class="bi bi-play-circle me-1"></i> Launch Domestic Graph Router
-                </a>
+        <div class="payroute-equal-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="badge bg-success-subtle text-success fw-bold px-2 py-1" style="font-size: 0.7rem;">GRAPH ROUTING</span>
+                <i class="bi bi-geo-alt-fill text-success fs-4"></i>
             </div>
+            <h5 class="fw-bold text-dark mb-2">India Interbank Graph</h5>
+            <p class="text-muted small">
+                Routes transactions across NPCI UPI Switch, RuPay Card Rail, and RBI NEFT Grid using Dijkstra, Greedy, and BFS across 7 Indian commercial banks.
+            </p>
+            <a href="/checkout" class="btn btn-outline-success fw-semibold card-action-btn">
+                <i class="bi bi-play-circle me-1"></i> Launch Domestic Graph Router
+            </a>
         </div>
 
         <!-- Card 2: Domestic PA Operations -->
-        <div class="col-md-4 d-flex">
-            <div class="card shadow-sm rounded-4 p-4 h-100 w-100 d-flex flex-column bg-white" style="border: 1px solid #fde68a;">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <span class="badge bg-warning-subtle text-dark fw-bold px-2 py-1" style="font-size: 0.7rem;">DOMESTIC PA OPS</span>
-                    <i class="bi bi-speedometer2 text-warning fs-4"></i>
-                </div>
-                <h5 class="fw-bold text-dark mb-2">UPI &amp; Net Banking Operations</h5>
-                <p class="text-muted small mb-4">
-                    Production-grade Razorpay &amp; Cashfree adapter module with UPI Intent, Dynamic QR, Net Banking, Refunds, Webhooks, Settlement &amp; 4-Way Reconciliation.
-                </p>
-                <a href="/ops" class="btn btn-warning fw-semibold w-100 mt-auto">
-                    <i class="bi bi-grid-fill me-1"></i> Open PA Operations Dashboard
-                </a>
+        <div class="payroute-equal-card card-featured">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="badge bg-warning-subtle text-dark fw-bold px-2 py-1" style="font-size: 0.7rem;">DOMESTIC PA OPS</span>
+                <i class="bi bi-speedometer2 text-warning fs-4"></i>
             </div>
+            <h5 class="fw-bold text-dark mb-2">UPI &amp; Net Banking Operations</h5>
+            <p class="text-muted small">
+                Production-grade Razorpay &amp; Cashfree adapter module with UPI Intent, Dynamic QR, Net Banking, Refunds, Webhooks, Settlement &amp; 4-Way Reconciliation.
+            </p>
+            <a href="/ops" class="btn btn-warning fw-semibold card-action-btn">
+                <i class="bi bi-grid-fill me-1"></i> Open PA Operations Dashboard
+            </a>
         </div>
 
         <!-- Card 3: International Corridor -->
-        <div class="col-md-4 d-flex">
-            <div class="card border-0 shadow-sm rounded-4 p-4 h-100 w-100 d-flex flex-column bg-white">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <span class="badge bg-info-subtle text-primary fw-bold px-2 py-1" style="font-size: 0.7rem;">CROSS-BORDER RAIL</span>
-                    <i class="bi bi-globe-americas text-primary fs-4"></i>
-                </div>
-                <h5 class="fw-bold text-dark mb-2">International Corridor (India &rarr; Global)</h5>
-                <p class="text-muted small mb-4">
-                    Cross-border card networks (Visa, Mastercard, AmEx) and foreign correspondent settlement banks (J.P. Morgan NY, Barclays).
-                </p>
-                <a href="/checkout/international" class="btn btn-primary fw-semibold w-100 mt-auto">
-                    <i class="bi bi-lightning-charge-fill me-1"></i> Launch International Gateway
-                </a>
+        <div class="payroute-equal-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <span class="badge bg-info-subtle text-primary fw-bold px-2 py-1" style="font-size: 0.7rem;">CROSS-BORDER RAIL</span>
+                <i class="bi bi-globe-americas text-primary fs-4"></i>
             </div>
+            <h5 class="fw-bold text-dark mb-2">International Corridor (India &rarr; Global)</h5>
+            <p class="text-muted small">
+                Cross-border card networks (Visa, Mastercard, AmEx) and foreign correspondent settlement banks (J.P. Morgan NY, Barclays).
+            </p>
+            <a href="/checkout/international" class="btn btn-primary fw-semibold card-action-btn">
+                <i class="bi bi-lightning-charge-fill me-1"></i> Launch International Gateway
+            </a>
         </div>
     </div>
 </div>
