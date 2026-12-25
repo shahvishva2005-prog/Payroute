@@ -1,4 +1,5 @@
 import os
+import traceback
 from datetime import datetime
 from flask import Flask, render_template, request, session, redirect, url_for
 
@@ -7,14 +8,14 @@ from router import BANK_NODES, compute_domestic_routes
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "payroute-dev-secret-key-2026")
 
-# Optional: register your Domestic PA Operations blueprint (/ops) if present
+# Register Domestic PA Operations blueprint (/ops) if present
 try:
     from payment_blueprint import payment_bp
     app.register_blueprint(payment_bp)
 except Exception:
     pass
 
-# Optional: import your international router helpers if present
+# Import international router module if present
 try:
     import intl_router
 except Exception:
@@ -33,29 +34,41 @@ def _ensure_session_defaults():
 def _record_audit_log(entry: dict):
     logs = session.get("audit_logs", [])
     logs.insert(0, entry)
-    # Keep the latest 50 entries in the cookie session
     session["audit_logs"] = logs[:50]
     session.modified = True
 
 
+def _get_intl_countries():
+    if not intl_router:
+        return []
+    return getattr(intl_router, "COUNTRIES", getattr(intl_router, "COUNTRY_LIST", []))
+
+
+def _get_intl_providers():
+    if not intl_router:
+        return {}
+    return getattr(intl_router, "PROVIDERS", {})
+
+
 # ---------------------------------------------------------------------------
-# Core & Domestic Routes
+# Core & Domestic Routes (with diverging hops from router.py)
 # ---------------------------------------------------------------------------
 
 @app.route("/")
 def index():
     _ensure_session_defaults()
-    return render_template("index.html")
+    return render_template("index.html", balance=session["wallet_balance"])
 
 
 @app.route("/checkout")
 def checkout():
     _ensure_session_defaults()
+    bal = session["wallet_balance"]
     return render_template(
         "checkout.html",
         banks=BANK_NODES,
-        balance=session["wallet_balance"],
-        wallet_balance=session["wallet_balance"],
+        balance=bal,
+        wallet_balance=bal,
     )
 
 
@@ -141,6 +154,7 @@ def process_payment():
         escrow_bank=escrow_bank,
         prev_balance=prev_balance,
         new_balance=new_balance,
+        balance=new_balance,
         dijkstra=dijkstra_res,
         greedy=greedy_res,
         bfs=bfs_res,
@@ -152,7 +166,11 @@ def process_payment():
 @app.route("/audit_logs")
 def audit_logs():
     _ensure_session_defaults()
-    return render_template("audit_logs.html", logs=session.get("audit_logs", []))
+    return render_template(
+        "audit_logs.html",
+        logs=session.get("audit_logs", []),
+        balance=session["wallet_balance"],
+    )
 
 
 @app.route("/reset_wallet", methods=["POST"])
@@ -164,26 +182,68 @@ def reset_wallet():
 
 
 # ---------------------------------------------------------------------------
-# International Corridor Routes (Preserves your existing intl_router flow)
+# International Corridor Routes (Steps 1 -> 2 -> 3 -> 4)
 # ---------------------------------------------------------------------------
 
 @app.route("/checkout/international")
 def checkout_international():
     _ensure_session_defaults()
-    return render_template("checkout_intl.html")
+    bal = session["wallet_balance"]
+    return render_template(
+        "checkout_intl.html",
+        balance=bal,
+        wallet_balance=bal,
+        wallet_currency="INR",
+    )
 
 
 @app.route("/checkout/international/gateway")
 def checkout_international_gateway():
     _ensure_session_defaults()
-    countries = getattr(intl_router, "COUNTRIES", []) if intl_router else []
-    providers = getattr(intl_router, "PROVIDERS", {}) if intl_router else {}
+    bal = session["wallet_balance"]
+    method = request.args.get("method", "EXPRESS")
     return render_template(
         "checkout_intl_gateway.html",
-        countries=countries,
-        providers=providers,
-        wallet_balance=session["wallet_balance"],
+        method=method,
+        countries=_get_intl_countries(),
+        providers=_get_intl_providers(),
+        balance=bal,
+        wallet_balance=bal,
+        wallet_currency="INR",
     )
+
+
+@app.route("/checkout/international/process", methods=["POST"])
+def process_international():
+    _ensure_session_defaults()
+    try:
+        if not intl_router:
+            return render_template(
+                "route_monitor.html",
+                status="FAILED",
+                corridor="INTERNATIONAL",
+                reason="International router module (intl_router.py) could not be loaded.",
+            )
+
+        # Call whichever entry function your intl_router.py exposes
+        runner = getattr(intl_router, "compute_international_routes", None) or getattr(
+            intl_router, "run_international_routing", None
+        )
+        if not runner:
+            return render_template(
+                "route_monitor.html",
+                status="FAILED",
+                corridor="INTERNATIONAL",
+                reason="Original international routing function was not found in intl_router.py.",
+            )
+
+        result = runner(request.form)
+        session["last_intl_run"] = result
+        session.modified = True
+
+        return render_template("route_monitor_intl.html", **result)
+    except Exception:
+        return f"<pre>{traceback.format_exc()}</pre>", 500
 
 
 @app.route("/checkout/international/comparison")
@@ -197,6 +257,7 @@ def international_comparison():
         run=last_run["run"],
         providers=last_run["providers"],
         summary=last_run["summary"],
+        balance=session["wallet_balance"],
     )
 
 
