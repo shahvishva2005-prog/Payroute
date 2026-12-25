@@ -14,6 +14,23 @@ COUNTRIES = [
 
 COUNTRY_MAP = {c["code"]: c for c in COUNTRIES}
 
+COUNTRY_BANKS = {
+    "IN": {"origin": "HDFC Bank", "alt_gate": "ICICI Card Gate", "local_rail": "NPCI / IMPS Rail", "payout": "SBI Partner Bank", "clearing": "RBI NEFT Clearing"},
+    "US": {"origin": "JPMorgan Chase", "alt_gate": "Visa Direct Gate", "local_rail": "ACH Inflow Rail", "payout": "Citibank NA", "clearing": "Fedwire Clearing"},
+    "GB": {"origin": "Barclays Bank", "alt_gate": "Mastercard Send", "local_rail": "Faster Payments (FPS)", "payout": "HSBC UK", "clearing": "CHAPS Clearing"},
+    "EU": {"origin": "Deutsche Bank", "alt_gate": "EuroCard Gate", "local_rail": "SEPA Instant", "payout": "BNP Paribas", "clearing": "TARGET2 Clearing"},
+    "DE": {"origin": "Deutsche Bank", "alt_gate": "EuroCard Gate", "local_rail": "SEPA Instant", "payout": "Commerzbank", "clearing": "Bundesbank Clearing"},
+    "FR": {"origin": "BNP Paribas", "alt_gate": "Carte Bancaire Gate", "local_rail": "SEPA Instant", "payout": "Societe Generale", "clearing": "STET Clearing"},
+    "BR": {"origin": "Itau Unibanco", "alt_gate": "Elo Card Gate", "local_rail": "Pix Instant Rail", "payout": "Banco do Brasil", "clearing": "STR Clearing"},
+    "AE": {"origin": "Emirates NBD", "alt_gate": "Jaywan Card Gate", "local_rail": "UAEFTS / Aani", "payout": "First Abu Dhabi Bank", "clearing": "CBUAE Clearing"},
+    "SG": {"origin": "DBS Bank", "alt_gate": "NETS Card Gate", "local_rail": "FAST / PayNow", "payout": "OCBC Bank", "clearing": "MEPS+ Clearing"},
+    "AU": {"origin": "Commonwealth Bank", "alt_gate": "eftpos Card Gate", "local_rail": "NPP / PayID", "payout": "ANZ Bank", "clearing": "RBA Clearing"},
+    "CA": {"origin": "RBC Royal Bank", "alt_gate": "Interac Card Gate", "local_rail": "Interac e-Transfer", "payout": "TD Bank", "clearing": "Lynx Clearing"},
+    "JP": {"origin": "MUFG Bank", "alt_gate": "JCB Card Gate", "local_rail": "Zengin System", "payout": "Mizuho Bank", "clearing": "BOJ-NET Clearing"},
+    "ZA": {"origin": "Standard Bank", "alt_gate": "Zapper Card Gate", "local_rail": "PayShap / RTC", "payout": "FirstRand Bank", "clearing": "SAMOS Clearing"},
+    "MX": {"origin": "BBVA Mexico", "alt_gate": "Carnet Card Gate", "local_rail": "SPEI Rail", "payout": "Banorte", "clearing": "Banxico Clearing"},
+}
+
 INR_TO_CCY = {
     "INR": 1.0,
     "USD": 0.0119,
@@ -76,6 +93,18 @@ OBJECTIVE_WEIGHTS = {
 }
 
 
+def _get_country_banks(country: dict) -> dict:
+    code = country["code"]
+    name = country["name"]
+    return COUNTRY_BANKS.get(code, {
+        "origin": f"{name} Origin Bank",
+        "alt_gate": f"{code} Card Gateway",
+        "local_rail": f"{code} Local Rail",
+        "payout": f"{name} Partner Bank",
+        "clearing": f"{code} Central Clearing",
+    })
+
+
 def _convert(amount: float, from_ccy: str, to_ccy: str) -> float:
     if from_ccy == to_ccy:
         return amount
@@ -102,23 +131,26 @@ def _build_provider_graph(code: str, src_country: dict, dst_country: dict, src_c
     }
     c_mult, l_mult = scales[code]
 
+    src_banks = _get_country_banks(src_country)
+    dst_banks = _get_country_banks(dst_country)
+
     hub_labels = {
-        "WISE": ("WISE", "Wise Pool", "Mid-Market FX"),
-        "REMITLY": ("RMT", "Remitly Hub", "Express Rail"),
-        "WESTERN_UNION": ("WU", "WU Settlement", "Global Hub"),
-        "SWIFT": ("SWF", "SWIFT Net", "Correspondent Msg"),
+        "WISE": ("WISE", "Wise FX Pool", "Mid-Market FX"),
+        "REMITLY": ("RMT", "Remitly Express Hub", "Express Rail"),
+        "WESTERN_UNION": ("WU", "Western Union Hub", "Global Hub"),
+        "SWIFT": ("SWF", "SWIFT Network", "Correspondent Msg"),
     }
     h_code, h_label, h_sub = hub_labels[code]
 
     nodes = {
-        "SENDER": {"id": "SENDER", "code": src_country["code"], "label": src_country["name"], "sub": "Origin Sender", "x": 70, "y": 235},
-        "FROM": {"id": "FROM", "code": "FROM", "label": "Origin Bank", "sub": "Forex Desk", "x": 210, "y": 235},
-        "ALT_GATE": {"id": "ALT_GATE", "code": "CARD", "label": "Alt Card Gate", "sub": "Greedy Trap Leg", "x": 360, "y": 105},
-        "FUND": {"id": "FUND", "code": "FUND", "label": "Local Rail", "sub": "Low-Fee Inflow", "x": 360, "y": 365},
+        "SENDER": {"id": "SENDER", "code": src_country["code"], "label": f"Sender ({src_country['code']})", "sub": src_country["name"], "x": 70, "y": 235},
+        "FROM": {"id": "FROM", "code": "FROM", "label": src_banks["origin"], "sub": "Origin Forex Desk", "x": 210, "y": 235},
+        "ALT_GATE": {"id": "ALT_GATE", "code": "CARD", "label": src_banks["alt_gate"], "sub": "Greedy Trap Leg", "x": 360, "y": 105},
+        "FUND": {"id": "FUND", "code": "FUND", "label": src_banks["local_rail"], "sub": "Low-Fee Inflow", "x": 360, "y": 365},
         "HUB": {"id": "HUB", "code": h_code, "label": h_label, "sub": h_sub, "x": 510, "y": 235},
-        "PART": {"id": "PART", "code": "PART", "label": "Payout Partner", "sub": "Optimal Clearing", "x": 665, "y": 365},
-        "CLR": {"id": "CLR", "code": "CLR", "label": "Dest Clearing", "sub": "Local Rail", "x": 765, "y": 235},
-        "DEST": {"id": "DEST", "code": dst_country["code"], "label": dst_country["name"], "sub": "Beneficiary", "x": 860, "y": 235},
+        "PART": {"id": "PART", "code": "PART", "label": dst_banks["payout"], "sub": "Optimal Clearing", "x": 665, "y": 365},
+        "CLR": {"id": "CLR", "code": "CLR", "label": dst_banks["clearing"], "sub": "Local Rail", "x": 765, "y": 235},
+        "DEST": {"id": "DEST", "code": dst_country["code"], "label": f"Receiver ({dst_country['code']})", "sub": dst_country["name"], "x": 860, "y": 235},
     }
 
     raw_edges = [
@@ -129,7 +161,7 @@ def _build_provider_graph(code: str, src_country: dict, dst_country: dict, src_c
         # Dijkstra optimal branch
         ("FROM", "FUND", 45.0, 10.0),
         ("FUND", "HUB", 75.0, 14.0),
-        # BFS shortcut (skips PART -> fewer hops, higher fee & latency)
+        # BFS shortcut (skips payout partner -> fewer hops, higher fee & latency)
         ("HUB", "CLR", 195.0, 45.0),
         # Dijkstra optimal payout branch
         ("HUB", "PART", 55.0, 11.0),
@@ -180,11 +212,11 @@ def _summarize(name: str, path: list[str], adj: dict, nodes: dict) -> dict:
                 lat += ls
                 break
 
-    codes = [nodes[n]["code"] for n in path]
+    labels = [nodes[n]["label"] for n in path]
     return {
         "algorithm": name,
         "path": path,
-        "path_display": " → ".join(codes),
+        "path_display": " → ".join(labels),
         "total_tariff_src": round(t_src, 2),
         "total_tariff_inr": round(t_inr, 2),
         "total_latency_sec": round(lat, 1),
@@ -242,9 +274,9 @@ def _bfs(adj: dict, start: str, goal: str) -> list[str]:
 
 
 def compute_international_routes(form, custom_weights: dict | None = None) -> dict:
-    src_code = form.get("src_country", "IN")
-    dst_code = form.get("dst_country", "US")
-    selected_provider = form.get("provider", "WISE")
+    src_code = (form.get("src_country") or "IN").upper()
+    dst_code = (form.get("dst_country") or "US").upper()
+    selected_provider = (form.get("provider") or "WISE").upper()
     if selected_provider == "TRADITIONAL":
         selected_provider = "SWIFT"
     objective = (form.get("objective", "balanced") or "balanced").lower()
@@ -256,8 +288,18 @@ def compute_international_routes(form, custom_weights: dict | None = None) -> di
     except (TypeError, ValueError):
         amount = 50000.0
 
-    src_country = COUNTRY_MAP.get(src_code, COUNTRIES[0])
-    dst_country = COUNTRY_MAP.get(dst_code, COUNTRIES[1])
+    src_country = COUNTRY_MAP.get(src_code, {
+        "code": src_code,
+        "name": src_code,
+        "currency": form.get("src_currency", "INR"),
+        "flag": "🌐",
+    })
+    dst_country = COUNTRY_MAP.get(dst_code, {
+        "code": dst_code,
+        "name": dst_code,
+        "currency": form.get("dst_currency", "USD"),
+        "flag": "🌐",
+    })
     src_ccy = form.get("src_currency") or src_country["currency"]
     dst_ccy = form.get("dst_currency") or dst_country["currency"]
     weights = custom_weights or OBJECTIVE_WEIGHTS[objective]
