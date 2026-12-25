@@ -162,4 +162,85 @@
                         {% for label, color_cls, a in _rows %}
                         {% set _is_best = (a.weighted_score == _min_score) %}
                         {% set _is_cheapest = (a.total_tariff_src == _min_tariff) %}
-                        {% set _is_fastest = (
+                        {% set _is_fastest = (a.total_latency_sec == _min_latency) %}
+                        {% set _is_fewest = (a.hops == _min_hops) %}
+                        <tr class="{% if _is_best %}table-success{% endif %}">
+                            <td class="fw-bold {{ color_cls }}">{{ label }}</td>
+                            <td class="font-monospace small text-muted">{{ a.path_display }}</td>
+                            <td>
+                                <span class="fw-bold {% if _is_cheapest %}text-success{% else %}text-dark{% endif %}">
+                                    {{ src_currency }} {{ "{:,.2f}".format(a.total_tariff_src) }}
+                                </span>
+                                <small class="text-muted d-block">(₹{{ "{:,.1f}".format(a.total_tariff_inr) }})</small>
+                                {% if _is_cheapest %}
+                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle mt-1">Cheapest</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="fw-semibold">{{ a.latency_display }}</span>
+                                {% if _is_fastest %}
+                                <br><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle mt-1">Fastest</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge rounded-pill {% if _is_best %}bg-success{% else %}bg-secondary{% endif %}">
+                                    {{ a.hops }} hops
+                                </span>
+                                {% if _is_fewest %}
+                                <br><span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle mt-1">Fewest</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="fw-bold">{{ "%.4f" | format(a.weighted_score) }}</span>
+                                {% if _is_best %}
+                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle ms-1">Best</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const algoPaths = {
+    dijkstra: {{ _d.path | tojson }},
+    greedy: {{ _g.path | tojson }},
+    bfs: {{ _b.path | tojson }}
+};
+
+function highlightAlgo(key, color) {
+    const path = algoPaths[key] || [];
+    const activePairs = new Set();
+    for (let i = 0; i < path.length - 1; i++) {
+        activePairs.add(`${path[i]}__${path[i + 1]}`);
+    }
+    const activeNodes = new Set(path);
+
+    const marker = document.querySelector('#arrowActive path');
+    if (marker) marker.setAttribute('fill', color);
+
+    document.querySelectorAll('#intlRouteSvg .graph-edge').forEach(g => {
+        const edgeKey = `${g.getAttribute('data-from')}__${g.getAttribute('data-to')}`;
+        const line = g.querySelector('line');
+        const isHit = activePairs.has(edgeKey);
+        line.setAttribute('stroke', isHit ? color : '#cbd5e1');
+        line.setAttribute('stroke-width', isHit ? '4.5' : '2');
+        line.setAttribute('marker-end', isHit ? 'url(#arrowActive)' : 'url(#arrowDefault)');
+    });
+
+    document.querySelectorAll('#intlRouteSvg .graph-node').forEach(g => {
+        const rect = g.querySelector('rect');
+        const isHit = activeNodes.has(g.getAttribute('data-id'));
+        rect.setAttribute('stroke', isHit ? color : '#cbd5e1');
+        rect.setAttribute('stroke-width', isHit ? '3' : '1.5');
+        rect.setAttribute('fill', isHit ? '#f8fafc' : '#ffffff');
+    });
+}
+
+highlightAlgo('dijkstra', '#198754');
+</script>
+{% endblock %}
