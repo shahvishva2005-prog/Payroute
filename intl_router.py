@@ -1,18 +1,8 @@
 import heapq
 from collections import deque
+from countries_data import ISO_COUNTRIES, COUNTRY_MAP, get_fx_rate
 
-COUNTRIES = [
-    {"code": "IN", "name": "India", "currency": "INR", "flag": "🇮🇳"},
-    {"code": "US", "name": "United States", "currency": "USD", "flag": "🇺🇸"},
-    {"code": "GB", "name": "United Kingdom", "currency": "GBP", "flag": "🇬🇧"},
-    {"code": "EU", "name": "European Union", "currency": "EUR", "flag": "🇪🇺"},
-    {"code": "AE", "name": "United Arab Emirates", "currency": "AED", "flag": "🇦🇪"},
-    {"code": "SG", "name": "Singapore", "currency": "SGD", "flag": "🇸🇬"},
-    {"code": "AU", "name": "Australia", "currency": "AUD", "flag": "🇦🇺"},
-    {"code": "CA", "name": "Canada", "currency": "CAD", "flag": "🇨🇦"},
-]
-
-COUNTRY_MAP = {c["code"]: c for c in COUNTRIES}
+COUNTRIES = ISO_COUNTRIES
 
 COUNTRY_BANKS = {
     "IN": {"origin": "HDFC Bank", "alt_gate": "ICICI Card Gate", "local_rail": "NPCI / IMPS Rail", "payout": "SBI Partner Bank", "clearing": "RBI NEFT Clearing"},
@@ -29,17 +19,6 @@ COUNTRY_BANKS = {
     "JP": {"origin": "MUFG Bank", "alt_gate": "JCB Card Gate", "local_rail": "Zengin System", "payout": "Mizuho Bank", "clearing": "BOJ-NET Clearing"},
     "ZA": {"origin": "Standard Bank", "alt_gate": "Zapper Card Gate", "local_rail": "PayShap / RTC", "payout": "FirstRand Bank", "clearing": "SAMOS Clearing"},
     "MX": {"origin": "BBVA Mexico", "alt_gate": "Carnet Card Gate", "local_rail": "SPEI Rail", "payout": "Banorte", "clearing": "Banxico Clearing"},
-}
-
-INR_TO_CCY = {
-    "INR": 1.0,
-    "USD": 0.0119,
-    "GBP": 0.0094,
-    "EUR": 0.0110,
-    "AED": 0.0437,
-    "SGD": 0.0159,
-    "AUD": 0.0182,
-    "CAD": 0.0165,
 }
 
 PROVIDERS = {
@@ -81,7 +60,7 @@ PROVIDERS = {
         "supported": True,
         "availability_note": "Wire Settlement (T+1)",
         "swift_standard": "ISO 20022 (pacs.008)",
-        "charge_bearer": "OUR",
+        "charge_bearer": "SHA",
     },
 }
 
@@ -108,8 +87,7 @@ def _get_country_banks(country: dict) -> dict:
 def _convert(amount: float, from_ccy: str, to_ccy: str) -> float:
     if from_ccy == to_ccy:
         return amount
-    inr_val = amount / INR_TO_CCY.get(from_ccy, 1.0)
-    return inr_val * INR_TO_CCY.get(to_ccy, 1.0)
+    return amount * get_fx_rate(from_ccy, to_ccy)
 
 
 def _format_latency(seconds: float) -> str:
@@ -300,8 +278,8 @@ def compute_international_routes(form, custom_weights: dict | None = None) -> di
         "currency": form.get("dst_currency", "USD"),
         "flag": "🌐",
     })
-    src_ccy = form.get("src_currency") or src_country["currency"]
-    dst_ccy = form.get("dst_currency") or dst_country["currency"]
+    src_ccy = (form.get("src_currency") or src_country["currency"]).upper()
+    dst_ccy = (form.get("dst_currency") or dst_country["currency"]).upper()
     weights = custom_weights or OBJECTIVE_WEIGHTS[objective]
 
     if selected_provider not in PROVIDERS:
