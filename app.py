@@ -31,6 +31,11 @@ def home():
     return render_template("index.html")
 
 
+@app.route("/ops")
+def ops_redirect():
+    return redirect("/ops/netbanking")
+
+
 @app.route("/checkout")
 def checkout():
     return render_template("checkout.html", balance=get_current_balance(), corridor="DOMESTIC")
