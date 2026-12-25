@@ -39,7 +39,7 @@
                             <div class="fs-4 fw-bold text-success" id="sidebarBalance">
                                 {{ wallet_currency }} {{ "{:,.2f}".format(balance_display) }}
                             </div>
-                            <small class="text-white-50 d-block" style="font-size: 0.68rem;">Base Ledger Equivalent: ₹{{ "{:,.2f}".format(balance_inr) }} INR</small>
+                            <small class="text-white-50 d-block" style="font-size: 0.68rem;">Base Ledger Equivalent: ₹{{ "{:,.2f}".format(balance_inr if balance_inr is defined else (wallet_balance if wallet_balance is defined else 0)) }} INR</small>
                         </div>
 
                         <div class="small mb-3" style="font-size: 0.82rem;">
