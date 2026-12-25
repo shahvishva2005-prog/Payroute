@@ -179,14 +179,16 @@ const srcCurr = "{{ src_currency }}";
 const baseAmount = {{ amount }};
 
 let currentAlgoKey = "dijkstra";
-let activePath = algoResults.dijkstra.path;
-let animProgress = 0.0;
+let activePath = algoResults.dijkstra.path || [];
+let currentSegIndex = 0;
+let segProgress = 0.0;
 
 function switchAlgo(key) {
     currentAlgoKey = key;
     const res = algoResults[key];
-    activePath = res.path;
-    animProgress = 0.0;
+    activePath = res.path || [];
+    currentSegIndex = 0;
+    segProgress = 0.0;
 
     ['dijkstra', 'greedy', 'bfs'].forEach(k => {
         const btn = document.getElementById('btn_' + k);
@@ -215,6 +217,10 @@ function isPathEdge(u, v) {
         if (activePath[i] === u && activePath[i + 1] === v) return true;
     }
     return false;
+}
+
+function hasEdge(u, v) {
+    return graphEdges.some(e => e.from === u && e.to === v);
 }
 
 const canvas = document.getElementById('intlGraphCanvas');
@@ -292,29 +298,44 @@ function renderGraph() {
         ctx.fillText(n.sub, n.x, n.y + 41);
     }
 
+    // Strict segment-by-segment traversal along verified green edges only (no jumping)
     if (activePath.length > 1) {
-        animProgress = (animProgress + 0.006) % 1.0;
-        const segs = activePath.length - 1;
-        const idx = Math.floor(animProgress * segs);
-        const t = (animProgress * segs) - idx;
-        const u = graphNodes[activePath[idx]];
-        const v = graphNodes[activePath[idx + 1]];
-        if (u && v) {
-            const px = u.x + (v.x - u.x) * t;
-            const py = u.y + (v.y - u.y) * t;
-            ctx.beginPath();
-            ctx.arc(px, py, 6.5, 0, Math.PI * 2);
-            ctx.fillStyle = "#10b981";
-            ctx.fill();
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 2;
-            ctx.stroke();
+        const totalSegs = activePath.length - 1;
+        if (currentSegIndex >= totalSegs) currentSegIndex = 0;
+
+        const uId = activePath[currentSegIndex];
+        const vId = activePath[currentSegIndex + 1];
+        const u = graphNodes[uId];
+        const v = graphNodes[vId];
+
+        if (u && v && hasEdge(uId, vId)) {
+            const dx = v.x - u.x;
+            const dy = v.y - u.y;
+            const dist = Math.max(1, Math.hypot(dx, dy));
+            const step = 3.2 / dist; // constant speed along each green line segment
+            segProgress += step;
+
+            if (segProgress >= 1.0) {
+                segProgress = 0.0;
+                currentSegIndex = (currentSegIndex + 1) % totalSegs;
+            } else {
+                const px = u.x + dx * segProgress;
+                const py = u.y + dy * segProgress;
+                ctx.beginPath();
+                ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+                ctx.fillStyle = "#10b981";
+                ctx.fill();
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
         }
     }
 }
 
 function replayAnimation() {
-    animProgress = 0.0;
+    currentSegIndex = 0;
+    segProgress = 0.0;
 }
 
 function downloadReceiptPNG() {
