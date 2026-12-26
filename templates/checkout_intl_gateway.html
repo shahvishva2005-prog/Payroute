@@ -1,219 +1,396 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="container py-3" style="max-width: 980px;">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">
-                CROSS-BORDER &bull; {{ method_tier }} CORRIDOR
-            </span>
-            <h4 class="fw-bold mb-0">International Payment Gateway</h4>
-            <small class="text-muted">249 ISO corridors &bull; Dynamic bank fields &bull; Intermediary bank tie-up enabled</small>
-        </div>
-        <div class="text-end">
-            <div class="bg-white border rounded-3 px-3 py-2 shadow-sm">
-                <small class="text-muted d-block fw-bold" style="font-size: 0.65rem;">AVAILABLE WALLET BALANCE</small>
-                <span class="fw-bold text-success fs-6">{{ wallet_currency }} {{ "{:,.2f}".format(balance_display) }}</span>
-            </div>
-        </div>
-    </div>
-
-    <form action="/process_payment" method="POST" class="card border-0 shadow-sm rounded-4 bg-white p-4">
+<div class="container py-3" style="max-width: 1180px;">
+    <form action="/process_payment" method="POST" class="card border-0 shadow-lg rounded-4 overflow-hidden">
         <input type="hidden" name="corridor" value="INTERNATIONAL">
         <input type="hidden" name="method_tier" value="{{ method_tier }}">
 
-        <!-- 1. Corridor & Amount -->
-        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-globe2 text-primary me-1"></i> Corridor &amp; Transfer Details</h6>
-        <div class="row g-3 mb-3">
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Origin Country (Sender)</label>
-                <select name="sender_country" id="srcCountrySelect" class="form-select form-select-sm" required>
-                    {% for c in countries %}
-                    <option value="{{ c.code }}" data-ccy="{{ c.currency }}" {% if c.code == default_src %}selected{% endif %}>
-                        {{ c.flag | default('🌐') }} {{ c.name }} ({{ c.code }} &bull; {{ c.currency }})
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Destination Country (Receiver)</label>
-                <select name="receiver_country" id="dstCountrySelect" class="form-select form-select-sm" required>
-                    {% for c in countries %}
-                    <option value="{{ c.code }}" data-ccy="{{ c.currency }}" {% if c.code == default_dst %}selected{% endif %}>
-                        {{ c.flag | default('🌐') }} {{ c.name }} ({{ c.code }} &bull; {{ c.currency }})
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Transfer Amount (<span id="amtCcyLabel">INR</span>)</label>
-                <input type="number" step="0.01" min="1" name="amount" class="form-control form-control-sm" value="50000" required>
-            </div>
-        </div>
+        <div class="row g-0">
+            <!-- LEFT DARK SIDEBAR (Matches your existing gateway design) -->
+            <div class="col-lg-4 p-4 text-white d-flex flex-column justify-content-between" style="background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start mb-4">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="rounded-3 bg-primary d-inline-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                                <i class="bi bi-globe2 fs-5"></i>
+                            </span>
+                            <div>
+                                <div class="fw-bold lh-sm">International Transfer Gateway</div>
+                                <small class="text-white-50" style="font-size: 0.7rem;">STEP 2 OF 4 &bull; 249 ISO CORRIDORS</small>
+                            </div>
+                        </div>
+                        <span class="badge bg-warning text-dark fw-bold" style="font-size: 0.65rem;">SIMULATION</span>
+                    </div>
 
-        <input type="hidden" name="source_currency" id="sourceCurrencyInput" value="INR">
-        <input type="hidden" name="destination_currency" id="destCurrencyInput" value="USD">
+                    <div class="rounded-3 p-3 mb-3" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);">
+                        <small class="text-white-50 text-uppercase fw-bold d-block" style="font-size: 0.65rem;">Transfer Value</small>
+                        <div class="fs-3 fw-bold mt-1" id="sidebarAmtDisplay">INR 50,000.00</div>
+                        <small class="text-white-50" id="sidebarCorridorDisplay">IN India &rarr; US United States</small>
+                    </div>
 
-        <!-- 2. Provider & Routing Objective -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Cross-Border Provider / Rail</label>
-                <select name="provider_code" id="providerSelect" class="form-select form-select-sm">
-                    <option value="WISE" {% if method_tier == 'EXPRESS' %}selected{% endif %}>Wise (FX Pool + Intermediary)</option>
-                    <option value="REMITLY">Remitly (Express + Intermediary)</option>
-                    <option value="WESTERN_UNION">Western Union (Global Hub + Intermediary)</option>
-                    <option value="SWIFT" {% if method_tier == 'ECONOMY' %}selected{% endif %}>Traditional SWIFT (ISO 20022 Wire)</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label small fw-semibold">Routing Objective</label>
-                <select name="objective" class="form-select form-select-sm">
-                    <option value="balanced" selected>Balanced (Tariff + Latency + Hops)</option>
-                    <option value="tariff">Lowest Tariff (Cheapest)</option>
-                    <option value="latency">Lowest Latency (Fastest)</option>
-                    <option value="hops">Minimum Hops (BFS)</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">SWIFT Standard</label>
-                <select name="swift_standard" class="form-select form-select-sm">
-                    <option value="ISO20022" selected>ISO 20022</option>
-                    <option value="MT103">MT103</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label small fw-semibold">Charge Bearer</label>
-                <select name="charge_bearer" class="form-select form-select-sm">
-                    <option value="SHA" selected>SHA</option>
-                    <option value="OUR">OUR</option>
-                    <option value="BEN">BEN</option>
-                </select>
-            </div>
-        </div>
+                    <div class="rounded-3 p-3 mb-4" style="background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.28);">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <small class="text-white-50 text-uppercase fw-bold" style="font-size: 0.65rem;">Account Balance</small>
+                            <button type="button" class="btn btn-outline-light btn-sm py-0 px-2" style="font-size: 0.68rem;" data-bs-toggle="modal" data-bs-target="#balanceModal">
+                                Set Balance &amp; Currency
+                            </button>
+                        </div>
+                        <div class="fs-5 fw-bold text-success">{{ wallet_currency }} {{ "{:,.2f}".format(balance_display) }}</div>
+                        <small class="text-white-50" style="font-size: 0.7rem;">Base Ledger Equivalent: ₹{{ "{:,.2f}".format(balance_inr) }} INR</small>
+                    </div>
 
-        <!-- 3. Dynamic Payer & Payee Bank Details -->
-        <div class="row g-3 mb-4">
-            <!-- Sender / Payer Details -->
-            <div class="col-md-6">
-                <div class="card border rounded-4 p-3 h-100 bg-light">
-                    <h6 class="fw-bold text-dark mb-3">
-                        <i class="bi bi-person-up text-success me-1"></i> Payer (Sender) Bank Details
-                    </h6>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold mb-1">Sender Full Name</label>
-                        <input type="text" name="sender_name" class="form-control form-control-sm" placeholder="e.g. Aarav Patel" required>
+                    <div class="small">
+                        <div class="d-flex justify-content-between py-2 border-bottom border-secondary border-opacity-25">
+                            <span class="text-white-50">Selected Tier</span>
+                            <span class="fw-bold text-warning">{{ method_tier }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between py-2 border-bottom border-secondary border-opacity-25">
+                            <span class="text-white-50">Origin Clearing</span>
+                            <span class="fw-semibold" id="sidebarOriginRail">NEFT / IMPS / RTGS</span>
+                        </div>
+                        <div class="d-flex justify-content-between py-2 border-bottom border-secondary border-opacity-25">
+                            <span class="text-white-50">Intermediary Hop</span>
+                            <span class="fw-semibold text-info">Correspondent Tie-Up</span>
+                        </div>
+                        <div class="d-flex justify-content-between py-2">
+                            <span class="text-white-50">Destination Clearing</span>
+                            <span class="fw-semibold" id="sidebarDestRail">ACH / Fedwire</span>
+                        </div>
                     </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold mb-1">Sender Bank</label>
-                        <select name="sender_bank" id="senderBankSelect" class="form-select form-select-sm" required></select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold mb-1">Account Number</label>
-                        <input type="text" name="sender_account" class="form-control form-control-sm" placeholder="e.g. 501004238910" required>
-                    </div>
-                    <div class="mb-0">
-                        <label class="form-label small fw-semibold mb-1" id="senderCodeLabel">IFSC / Routing / IBAN</label>
-                        <input type="text" name="sender_code" id="senderCodeInput" class="form-control form-control-sm" placeholder="Enter bank code" required>
-                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-top border-secondary border-opacity-25">
+                    <a href="/checkout/international" class="btn btn-outline-light btn-sm w-100">
+                        <i class="bi bi-arrow-left me-1"></i> Change Transfer Tier
+                    </a>
                 </div>
             </div>
 
-            <!-- Receiver / Payee Details -->
-            <div class="col-md-6">
-                <div class="card border rounded-4 p-3 h-100 bg-light">
-                    <h6 class="fw-bold text-dark mb-3">
-                        <i class="bi bi-person-down text-primary me-1"></i> Payee (Receiver) Bank Details
-                    </h6>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold mb-1">Receiver Full Name</label>
-                        <input type="text" name="receiver_name" class="form-control form-control-sm" placeholder="e.g. Emily Carter" required>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold mb-1">Receiver Bank</label>
-                        <select name="receiver_bank" id="receiverBankSelect" class="form-select form-select-sm" required></select>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label small fw-semibold mb-1">Account Number</label>
-                        <input type="text" name="receiver_account" class="form-control form-control-sm" placeholder="e.g. 987654321012" required>
-                    </div>
-                    <div class="mb-0">
-                        <label class="form-label small fw-semibold mb-1" id="receiverCodeLabel">Routing / IBAN / IFSC</label>
-                        <input type="text" name="receiver_code" id="receiverCodeInput" class="form-control form-control-sm" placeholder="Enter bank code" required>
+            <!-- RIGHT WHITE FORM PANEL -->
+            <div class="col-lg-8 p-4 bg-white">
+                <!-- Quick Corridor Presets -->
+                <div class="mb-3">
+                    <small class="text-muted text-uppercase fw-bold d-block mb-2" style="font-size: 0.68rem;">
+                        Quick Corridor Presets (All 249 Countries Enabled Below)
+                    </small>
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('IN','US')">IN &rarr; US</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('US','IN')">US &rarr; IN</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('BR','IN')">BR &rarr; IN</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('DE','IN')">DE &rarr; IN</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('AU','JP')">AU &rarr; JP</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('CA','FR')">CA &rarr; FR</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('ZA','GB')">ZA &rarr; GB</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size: 0.72rem;" onclick="setCorridor('AE','SG')">AE &rarr; SG</button>
                     </div>
                 </div>
-            </div>
-        </div>
 
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <a href="/checkout/international" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-arrow-left me-1"></i> Back
-            </a>
-            <button type="submit" class="btn btn-primary px-4 fw-bold">
-                <i class="bi bi-lightning-charge-fill me-1"></i> Compute Route &amp; Execute Transfer
-            </button>
+                <!-- Country Search & Selectors + Swap -->
+                <div class="row g-2 align-items-end mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Search Sender Country / ISO / Currency</label>
+                        <input type="text" id="srcSearch" class="form-control form-control-sm mb-2" placeholder="Type name, ISO, or currency...">
+                        <label class="form-label small fw-semibold mb-1">Sender Country (249 ISO)</label>
+                        <select name="sender_country" id="srcCountrySelect" class="form-select form-select-sm" required>
+                            {% for c in countries %}
+                            <option value="{{ c.code }}" data-ccy="{{ c.currency }}" data-name="{{ c.name }}" data-search="{{ (c.name ~ ' ' ~ c.code ~ ' ' ~ c.currency) | lower }}" {% if c.code == default_src %}selected{% endif %}>
+                                {{ c.flag | default('🌐') }} {{ c.name }} ({{ c.code }} &bull; {{ c.currency }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-2 text-center">
+                        <button type="button" class="btn btn-outline-primary btn-sm w-100" onclick="swapCountries()">
+                            <i class="bi bi-arrow-left-right"></i> Swap
+                        </button>
+                    </div>
+
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Search Receiver Country / ISO / Currency</label>
+                        <input type="text" id="dstSearch" class="form-control form-control-sm mb-2" placeholder="Type name, ISO, or currency...">
+                        <label class="form-label small fw-semibold mb-1">Receiver Country (249 ISO)</label>
+                        <select name="receiver_country" id="dstCountrySelect" class="form-select form-select-sm" required>
+                            {% for c in countries %}
+                            <option value="{{ c.code }}" data-ccy="{{ c.currency }}" data-name="{{ c.name }}" data-search="{{ (c.name ~ ' ' ~ c.code ~ ' ' ~ c.currency) | lower }}" {% if c.code == default_dst %}selected{% endif %}>
+                                {{ c.flag | default('🌐') }} {{ c.name }} ({{ c.code }} &bull; {{ c.currency }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Currency & Amount Row -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Source Currency</label>
+                        <input type="text" name="source_currency" id="sourceCurrencyInput" class="form-control form-control-sm bg-light fw-bold" value="INR" readonly>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Destination Currency</label>
+                        <input type="text" name="destination_currency" id="destCurrencyInput" class="form-control form-control-sm bg-light fw-bold" value="USD" readonly>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Transfer Amount</label>
+                        <input type="number" step="0.01" min="1" name="amount" id="amountInput" class="form-control form-control-sm fw-bold" value="50000" required>
+                    </div>
+                </div>
+
+                <!-- Method Tier & Provider -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Selected Method Tier</label>
+                        <select class="form-select form-select-sm" disabled>
+                            <option {% if method_tier == 'EXPRESS' %}selected{% endif %}>Express (Wise / Remitly / WU)</option>
+                            <option {% if method_tier == 'ECONOMY' %}selected{% endif %}>Economy (Traditional SWIFT Wire)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold text-uppercase mb-1" style="font-size: 0.68rem;">Primary Graph Provider</label>
+                        <select name="provider_code" id="providerSelect" class="form-select form-select-sm">
+                            <option value="WISE" {% if method_tier == 'EXPRESS' %}selected{% endif %}>Wise (Local Collection + Payout + Intermediary)</option>
+                            <option value="REMITLY">Remitly (Express Partner + Intermediary)</option>
+                            <option value="WESTERN_UNION">Western Union (Global Hub + Intermediary)</option>
+                            <option value="SWIFT" {% if method_tier == 'ECONOMY' %}selected{% endif %}>Traditional SWIFT (ISO 20022 Wire)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Optimization Objective & Weights -->
+                <div class="bg-light border rounded-3 p-3 mb-3">
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold mb-1">Optimization Objective</label>
+                            <select name="objective" id="objectiveSelect" class="form-select form-select-sm">
+                                <option value="balanced" selected>Balanced Optimization (Weighted)</option>
+                                <option value="tariff">Lowest Tariff (Cheapest)</option>
+                                <option value="latency">Lowest Latency (Fastest)</option>
+                                <option value="hops">Minimum Hops (BFS)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 small text-muted">
+                            <strong class="text-dark">Formula:</strong> <code>0.45×Tariff + 0.40×Latency + 0.15×Hops</code>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Tariff Weight</label>
+                            <input type="number" step="0.05" min="0" max="1" name="weight_tariff" class="form-control form-control-sm" value="0.45">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Latency Weight</label>
+                            <input type="number" step="0.05" min="0" max="1" name="weight_latency" class="form-control form-control-sm" value="0.40">
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1">Hops Weight</label>
+                            <input type="number" step="0.05" min="0" max="1" name="weight_hops" class="form-control form-control-sm" value="0.15">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DYNAMIC PAYER & PAYEE BANK DETAILS -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <div class="border rounded-3 p-3 bg-light h-100">
+                            <h6 class="fw-bold small text-uppercase text-success mb-2">
+                                <i class="bi bi-person-up me-1"></i> Payer (Sender) Bank Details
+                            </h6>
+                            <label class="form-label small fw-semibold mb-1">Sender Full Name</label>
+                            <input type="text" name="sender_name" class="form-control form-control-sm mb-2" placeholder="e.g. Aarav Patel" required>
+
+                            <label class="form-label small fw-semibold mb-1">Sender Bank</label>
+                            <select name="sender_bank" id="senderBankSelect" class="form-select form-select-sm mb-2" required></select>
+
+                            <label class="form-label small fw-semibold mb-1">Account Number</label>
+                            <input type="text" name="sender_account" class="form-control form-control-sm mb-2" placeholder="e.g. 501004238910" required>
+
+                            <label class="form-label small fw-semibold mb-1" id="senderCodeLabel">IFSC / Routing / IBAN</label>
+                            <input type="text" name="sender_code" id="senderCodeInput" class="form-control form-control-sm" placeholder="Enter bank code" required>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="border rounded-3 p-3 bg-light h-100">
+                            <h6 class="fw-bold small text-uppercase text-primary mb-2">
+                                <i class="bi bi-person-down me-1"></i> Payee (Receiver) Bank Details
+                            </h6>
+                            <label class="form-label small fw-semibold mb-1">Receiver Full Name</label>
+                            <input type="text" name="receiver_name" class="form-control form-control-sm mb-2" placeholder="e.g. Emily Carter" required>
+
+                            <label class="form-label small fw-semibold mb-1">Receiver Bank</label>
+                            <select name="receiver_bank" id="receiverBankSelect" class="form-select form-select-sm mb-2" required></select>
+
+                            <label class="form-label small fw-semibold mb-1">Account Number</label>
+                            <input type="text" name="receiver_account" class="form-control form-control-sm mb-2" placeholder="e.g. 987654321012" required>
+
+                            <label class="form-label small fw-semibold mb-1" id="receiverCodeLabel">Routing / IBAN / IFSC</label>
+                            <input type="text" name="receiver_code" id="receiverCodeInput" class="form-control form-control-sm" placeholder="Enter bank code" required>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SWIFT Options -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">SWIFT Message Standard</label>
+                        <select name="swift_standard" class="form-select form-select-sm">
+                            <option value="ISO20022" selected>ISO 20022 (pacs.008)</option>
+                            <option value="MT103">MT103 Legacy</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold mb-1">Charge Bearer</label>
+                        <select name="charge_bearer" class="form-select form-select-sm">
+                            <option value="SHA" selected>SHA (Shared)</option>
+                            <option value="OUR">OUR (Sender Pays All)</option>
+                            <option value="BEN">BEN (Receiver Pays)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">
+                    <i class="bi bi-lightning-charge-fill me-1"></i> Compute Optimal Route &amp; Execute Transfer
+                </button>
+            </div>
         </div>
     </form>
 </div>
 
+<!-- Balance Modal -->
+<div class="modal fade" id="balanceModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content rounded-4">
+            <div class="modal-header py-2">
+                <h6 class="modal-title fw-bold">Set Wallet Balance</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label small fw-semibold">Currency</label>
+                <select id="modalCurr" class="form-select form-select-sm mb-2">
+                    <option value="INR" {% if wallet_currency == 'INR' %}selected{% endif %}>INR</option>
+                    <option value="USD" {% if wallet_currency == 'USD' %}selected{% endif %}>USD</option>
+                    <option value="EUR" {% if wallet_currency == 'EUR' %}selected{% endif %}>EUR</option>
+                    <option value="GBP" {% if wallet_currency == 'GBP' %}selected{% endif %}>GBP</option>
+                    <option value="AED" {% if wallet_currency == 'AED' %}selected{% endif %}>AED</option>
+                </select>
+                <label class="form-label small fw-semibold">New Balance</label>
+                <input type="number" id="modalBal" class="form-control form-control-sm" value="{{ balance_display }}">
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-primary btn-sm w-100" onclick="updateWalletBalance()">Save Balance</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 const COUNTRY_BANK_PROFILES = {
-    IN: { codeLabel: "IFSC Code", placeholder: "e.g. HDFC0000123", banks: ["HDFC Bank", "State Bank of India (SBI)", "ICICI Bank", "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank (PNB)", "Bank of Baroda"] },
-    US: { codeLabel: "ABA Routing Number", placeholder: "e.g. 021000021", banks: ["JPMorgan Chase", "Citibank NA", "Bank of America", "Wells Fargo", "BNY Mellon", "Goldman Sachs"] },
-    GB: { codeLabel: "Sort Code / IBAN", placeholder: "e.g. 20-00-00", banks: ["Barclays Bank", "HSBC UK", "Lloyds Bank", "NatWest", "Standard Chartered UK"] },
-    EU: { codeLabel: "IBAN / BIC", placeholder: "e.g. DE89370400440532013000", banks: ["Deutsche Bank", "BNP Paribas", "ING Bank", "Santander", "Commerzbank"] },
-    DE: { codeLabel: "IBAN / BIC", placeholder: "e.g. DE89370400440532013000", banks: ["Deutsche Bank", "Commerzbank", "DZ Bank", "Sparkasse"] },
-    FR: { codeLabel: "IBAN / BIC", placeholder: "e.g. FR7630006000011234567890189", banks: ["BNP Paribas", "Societe Generale", "Credit Agricole", "BPCE"] },
-    BR: { codeLabel: "ISPB / Agency Code", placeholder: "e.g. 60701190", banks: ["Itau Unibanco", "Banco do Brasil", "Bradesco", "Santander Brasil", "Nubank"] },
-    AE: { codeLabel: "IBAN / SWIFT", placeholder: "e.g. AE070331234567890123456", banks: ["Emirates NBD", "First Abu Dhabi Bank (FAB)", "ADCB", "Mashreq Bank", "Dubai Islamic Bank"] },
-    SG: { codeLabel: "SWIFT / Bank Code", placeholder: "e.g. DBSSSGSG", banks: ["DBS Bank", "OCBC Bank", "UOB", "Citibank Singapore"] },
-    AU: { codeLabel: "BSB Code", placeholder: "e.g. 062-000", banks: ["Commonwealth Bank", "ANZ Bank", "Westpac", "NAB"] },
-    CA: { codeLabel: "Transit / Institution No.", placeholder: "e.g. 00003-003", banks: ["RBC Royal Bank", "TD Bank", "Scotiabank", "BMO", "CIBC"] },
-    JP: { codeLabel: "Zengin / SWIFT Code", placeholder: "e.g. BOTKJPJT", banks: ["MUFG Bank", "Mizuho Bank", "Sumitomo Mitsui (SMBC)", "Resona Bank"] },
-    MX: { codeLabel: "CLABE (18 digits)", placeholder: "e.g. 012180001234567890", banks: ["BBVA Mexico", "Banorte", "Citibanamex", "Santander Mexico"] }
+    IN: { rail: "NEFT / IMPS / RTGS", codeLabel: "IFSC Code", placeholder: "e.g. HDFC0000123", banks: ["HDFC Bank", "State Bank of India (SBI)", "ICICI Bank", "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank (PNB)", "Bank of Baroda"] },
+    US: { rail: "ACH / Fedwire", codeLabel: "ABA Routing Number", placeholder: "e.g. 021000021", banks: ["JPMorgan Chase", "Citibank NA", "Bank of America", "Wells Fargo", "BNY Mellon", "Goldman Sachs"] },
+    GB: { rail: "FPS / CHAPS", codeLabel: "Sort Code / IBAN", placeholder: "e.g. 20-00-00", banks: ["Barclays Bank", "HSBC UK", "Lloyds Bank", "NatWest", "Standard Chartered UK"] },
+    EU: { rail: "SEPA / TARGET2", codeLabel: "IBAN / BIC", placeholder: "e.g. DE89370400440532013000", banks: ["Deutsche Bank", "BNP Paribas", "ING Bank", "Santander", "Commerzbank"] },
+    DE: { rail: "SEPA / Bundesbank", codeLabel: "IBAN / BIC", placeholder: "e.g. DE89370400440532013000", banks: ["Deutsche Bank", "Commerzbank", "DZ Bank", "Sparkasse"] },
+    FR: { rail: "SEPA / STET", codeLabel: "IBAN / BIC", placeholder: "e.g. FR7630006000011234567890189", banks: ["BNP Paribas", "Societe Generale", "Credit Agricole", "BPCE"] },
+    BR: { rail: "Pix / STR", codeLabel: "ISPB / Agency Code", placeholder: "e.g. 60701190", banks: ["Itau Unibanco", "Banco do Brasil", "Bradesco", "Santander Brasil", "Nubank"] },
+    AE: { rail: "UAEFTS / Aani", codeLabel: "IBAN / SWIFT", placeholder: "e.g. AE070331234567890123456", banks: ["Emirates NBD", "First Abu Dhabi Bank (FAB)", "ADCB", "Mashreq Bank"] },
+    SG: { rail: "FAST / MEPS+", codeLabel: "SWIFT / Bank Code", placeholder: "e.g. DBSSSGSG", banks: ["DBS Bank", "OCBC Bank", "UOB", "Citibank Singapore"] },
+    AU: { rail: "NPP / RBA", codeLabel: "BSB Code", placeholder: "e.g. 062-000", banks: ["Commonwealth Bank", "ANZ Bank", "Westpac", "NAB"] },
+    CA: { rail: "Interac / Lynx", codeLabel: "Transit / Institution No.", placeholder: "e.g. 00003-003", banks: ["RBC Royal Bank", "TD Bank", "Scotiabank", "BMO", "CIBC"] },
+    JP: { rail: "Zengin / BOJ-NET", codeLabel: "Zengin / SWIFT Code", placeholder: "e.g. BOTKJPJT", banks: ["MUFG Bank", "Mizuho Bank", "Sumitomo Mitsui (SMBC)", "Resona Bank"] },
+    MX: { rail: "SPEI / Banxico", codeLabel: "CLABE (18 digits)", placeholder: "e.g. 012180001234567890", banks: ["BBVA Mexico", "Banorte", "Citibanamex", "Santander Mexico"] }
 };
 
-function populateBankFields(countryCode, selectId, labelId, inputId) {
-    const code = (countryCode || "US").toUpperCase();
-    const profile = COUNTRY_BANK_PROFILES[code] || {
+function getBankProfile(code) {
+    const c = (code || "US").toUpperCase();
+    return COUNTRY_BANK_PROFILES[c] || {
+        rail: `${c} Local Clearing`,
         codeLabel: "IBAN / SWIFT / BIC",
-        placeholder: `e.g. ${code}BKXXXX`,
-        banks: [`${code} National Bank`, `${code} Commercial Bank`, "Citibank International", "HSBC Global", "Standard Chartered"]
+        placeholder: `e.g. ${c}BKXXXX`,
+        banks: [`${c} National Bank`, `${c} Commercial Bank`, "Citibank International", "HSBC Global", "Standard Chartered"]
     };
+}
+
+function populateBankFields(countryCode, selectId, labelId, inputId) {
+    const p = getBankProfile(countryCode);
     const sel = document.getElementById(selectId);
     const lbl = document.getElementById(labelId);
     const inp = document.getElementById(inputId);
     if (!sel || !lbl || !inp) return;
+    sel.innerHTML = p.banks.map(b => `<option value="${b}">${b}</option>`).join("");
+    lbl.innerText = p.codeLabel;
+    inp.placeholder = p.placeholder;
+}
 
-    sel.innerHTML = profile.banks.map(b => `<option value="${b}">${b}</option>`).join("");
-    lbl.innerText = profile.codeLabel;
-    inp.placeholder = profile.placeholder;
+function filterSelect(inputId, selectId) {
+    const q = document.getElementById(inputId).value.trim().toLowerCase();
+    const sel = document.getElementById(selectId);
+    Array.from(sel.options).forEach(opt => {
+        const hay = opt.getAttribute("data-search") || opt.text.toLowerCase();
+        opt.hidden = q && !hay.includes(q);
+    });
+    const firstVisible = Array.from(sel.options).find(o => !o.hidden);
+    if (firstVisible && sel.selectedOptions[0]?.hidden) {
+        sel.value = firstVisible.value;
+        sel.dispatchEvent(new Event("change"));
+    }
+}
+
+function setCorridor(src, dst) {
+    document.getElementById("srcCountrySelect").value = src;
+    document.getElementById("dstCountrySelect").value = dst;
+    syncAll();
+}
+
+function swapCountries() {
+    const s = document.getElementById("srcCountrySelect");
+    const d = document.getElementById("dstCountrySelect");
+    const tmp = s.value;
+    s.value = d.value;
+    d.value = tmp;
+    syncAll();
+}
+
+function syncAll() {
+    const srcEl = document.getElementById("srcCountrySelect");
+    const dstEl = document.getElementById("dstCountrySelect");
+    const amtEl = document.getElementById("amountInput");
+
+    const srcOpt = srcEl.options[srcEl.selectedIndex];
+    const dstOpt = dstEl.options[dstEl.selectedIndex];
+    const srcCcy = srcOpt ? srcOpt.getAttribute("data-ccy") : "INR";
+    const dstCcy = dstOpt ? dstOpt.getAttribute("data-ccy") : "USD";
+    const srcName = srcOpt ? srcOpt.getAttribute("data-name") : srcEl.value;
+    const dstName = dstOpt ? dstOpt.getAttribute("data-name") : dstEl.value;
+
+    document.getElementById("sourceCurrencyInput").value = srcCcy;
+    document.getElementById("destCurrencyInput").value = dstCcy;
+
+    const amt = parseFloat(amtEl.value || 0);
+    document.getElementById("sidebarAmtDisplay").innerText = `${srcCcy} ${amt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    document.getElementById("sidebarCorridorDisplay").innerText = `${srcEl.value} ${srcName} → ${dstEl.value} ${dstName}`;
+    document.getElementById("sidebarOriginRail").innerText = getBankProfile(srcEl.value).rail;
+    document.getElementById("sidebarDestRail").innerText = getBankProfile(dstEl.value).rail;
+
+    populateBankFields(srcEl.value, "senderBankSelect", "senderCodeLabel", "senderCodeInput");
+    populateBankFields(dstEl.value, "receiverBankSelect", "receiverCodeLabel", "receiverCodeInput");
+}
+
+function updateWalletBalance() {
+    const fd = new FormData();
+    fd.append("new_balance", document.getElementById("modalBal").value);
+    fd.append("currency", document.getElementById("modalCurr").value);
+    fetch("/api/set_balance", { method: "POST", body: fd })
+        .then(r => r.json())
+        .then(() => location.reload());
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    const srcEl = document.getElementById("srcCountrySelect");
-    const dstEl = document.getElementById("dstCountrySelect");
-    const srcCcyInp = document.getElementById("sourceCurrencyInput");
-    const dstCcyInp = document.getElementById("destCurrencyInput");
-    const amtCcyLbl = document.getElementById("amtCcyLabel");
-
-    const syncSrc = () => {
-        const opt = srcEl.options[srcEl.selectedIndex];
-        const ccy = opt ? opt.getAttribute("data-ccy") : "INR";
-        srcCcyInp.value = ccy;
-        amtCcyLbl.innerText = ccy;
-        populateBankFields(srcEl.value, "senderBankSelect", "senderCodeLabel", "senderCodeInput");
-    };
-
-    const syncDst = () => {
-        const opt = dstEl.options[dstEl.selectedIndex];
-        const ccy = opt ? opt.getAttribute("data-ccy") : "USD";
-        dstCcyInp.value = ccy;
-        populateBankFields(dstEl.value, "receiverBankSelect", "receiverCodeLabel", "receiverCodeInput");
-    };
-
-    srcEl.addEventListener("change", syncSrc);
-    dstEl.addEventListener("change", syncDst);
-    syncSrc();
-    syncDst();
+    document.getElementById("srcCountrySelect").addEventListener("change", syncAll);
+    document.getElementById("dstCountrySelect").addEventListener("change", syncAll);
+    document.getElementById("amountInput").addEventListener("input", syncAll);
+    document.getElementById("srcSearch").addEventListener("input", () => filterSelect("srcSearch", "srcCountrySelect"));
+    document.getElementById("dstSearch").addEventListener("input", () => filterSelect("dstSearch", "dstCountrySelect"));
+    syncAll();
 });
 </script>
 {% endblock %}
