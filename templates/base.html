@@ -63,30 +63,32 @@
                 border: 1px solid #e2e8f0;
                 box-shadow: 0 14px 30px rgba(15, 23, 42, 0.16);
                 padding: 0.45rem;
-                min-width: 215px;
+                min-width: 265px;
             }
         }
 
         /* Smooth item hover & active current-page highlight */
         .navbar .dropdown-menu .dropdown-item {
             border-radius: 0.5rem;
-            padding: 0.48rem 0.85rem;
-            font-size: 0.85rem;
+            padding: 0.46rem 0.85rem;
+            font-size: 0.84rem;
             font-weight: 500;
             color: #1e293b;
-            transition: background-color 0.15s ease, color 0.15s ease, padding-left 0.15s ease;
+            border-left: 3px solid transparent;
+            transition: background-color 0.15s ease, color 0.15s ease, padding-left 0.15s ease, border-color 0.15s ease;
         }
         .navbar .dropdown-menu .dropdown-item:hover,
         .navbar .dropdown-menu .dropdown-item:focus {
-            background-color: #fef3c7;
-            color: #92400e;
+            background-color: #f1f5f9;
+            color: #0f172a;
             padding-left: 1.05rem;
         }
         .navbar .dropdown-menu .dropdown-item.active,
         .navbar .dropdown-menu .dropdown-item.active:hover {
-            background-color: #f59e0b;
-            color: #0f172a;
+            background-color: #fef3c7;
+            color: #92400e;
             font-weight: 700;
+            border-left: 3px solid #f59e0b;
         }
 
         main.pr-main {
@@ -128,7 +130,7 @@
                         </a>
                     </li>
 
-                    <!-- Domestic PA Operations Hover Dropdown + Active Highlight -->
+                    <!-- Domestic PA Operations Hover Dropdown (All 11 Items + Active Highlight) -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle {% if request.path.startswith('/ops') %}ops-active{% endif %}"
                            href="/ops/overview" role="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -137,27 +139,58 @@
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li>
                                 <a class="dropdown-item {% if request.path == '/ops/overview' %}active{% endif %}" href="/ops/overview">
-                                    <i class="bi bi-speedometer2 me-2"></i>Overview Dashboard
+                                    <i class="bi bi-speedometer2 me-2 text-primary"></i>1. Payment Overview Dashboard
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.path == '/ops/checkout' %}active{% endif %}" href="/ops/checkout">
+                                    <i class="bi bi-credit-card me-2 text-success"></i>2. PA Checkout (UPI / NetBanking)
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.path == '/ops/transactions' %}active{% endif %}" href="/ops/transactions">
+                                    <i class="bi bi-list-ul me-2 text-secondary"></i>3. Transaction Management
                                 </a>
                             </li>
                             <li>
                                 <a class="dropdown-item {% if request.path == '/ops/upi' %}active{% endif %}" href="/ops/upi">
-                                    <i class="bi bi-qr-code-scan me-2"></i>UPI Intent &amp; QR
+                                    <i class="bi bi-qr-code-scan me-2 text-info"></i>4. UPI Intent &amp; QR Management
                                 </a>
                             </li>
                             <li>
                                 <a class="dropdown-item {% if request.path == '/ops/netbanking' %}active{% endif %}" href="/ops/netbanking">
-                                    <i class="bi bi-bank me-2"></i>Net Banking Ops
+                                    <i class="bi bi-bank me-2 text-primary"></i>5. Net Banking Management
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.path == '/ops/refunds' %}active{% endif %}" href="/ops/refunds">
+                                    <i class="bi bi-arrow-counterclockwise me-2 text-danger"></i>6. Refund Management
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.path == '/ops/webhooks' %}active{% endif %}" href="/ops/webhooks">
+                                    <i class="bi bi-broadcast me-2 text-warning"></i>7. Webhook &amp; Events Monitor
                                 </a>
                             </li>
                             <li>
                                 <a class="dropdown-item {% if request.path == '/ops/settlements' %}active{% endif %}" href="/ops/settlements">
-                                    <i class="bi bi-cash-stack me-2"></i>Settlements
+                                    <i class="bi bi-cash-stack me-2 text-success"></i>8. Settlement &amp; Reconciliation
                                 </a>
                             </li>
                             <li>
-                                <a class="dropdown-item {% if request.path == '/ops/reconciliation' %}active{% endif %}" href="/ops/reconciliation">
-                                    <i class="bi bi-check2-all me-2"></i>Reconciliation
+                                <a class="dropdown-item {% if request.path == '/ops/config' %}active{% endif %}" href="/ops/config">
+                                    <i class="bi bi-gear me-2 text-secondary"></i>9. Gateway Configuration
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.path == '/ops/reports' %}active{% endif %}" href="/ops/reports">
+                                    <i class="bi bi-file-earmark-spreadsheet me-2 text-success"></i>10. Reports &amp; Exports
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider my-1"></li>
+                            <li>
+                                <a class="dropdown-item {% if request.path == '/ops/compliance' %}active{% endif %}" href="/ops/compliance">
+                                    <i class="bi bi-shield-check me-2 text-primary"></i>11. RBI &amp; NPCI Compliance
                                 </a>
                             </li>
                         </ul>
