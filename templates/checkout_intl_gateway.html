@@ -6,7 +6,7 @@
         <input type="hidden" name="method_tier" value="{{ method_tier }}">
 
         <div class="row g-0">
-            <!-- LEFT DARK SIDEBAR (Matches your existing gateway design) -->
+            <!-- LEFT DARK SIDEBAR -->
             <div class="col-lg-4 p-4 text-white d-flex flex-column justify-content-between" style="background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);">
                 <div>
                     <div class="d-flex justify-content-between align-items-start mb-4">
@@ -188,6 +188,16 @@
                     </div>
                 </div>
 
+                <!-- Header + Dummy Autofill Button -->
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <small class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem;">
+                        Payer &amp; Payee Bank Information
+                    </small>
+                    <button type="button" class="btn btn-outline-primary btn-sm py-1 px-2 fw-semibold" onclick="autofillDummyDetails()">
+                        <i class="bi bi-magic me-1"></i> Auto-Fill Dummy Details
+                    </button>
+                </div>
+
                 <!-- DYNAMIC PAYER & PAYEE BANK DETAILS -->
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
@@ -300,6 +310,22 @@ const COUNTRY_BANK_PROFILES = {
     MX: { rail: "SPEI / Banxico", codeLabel: "CLABE (18 digits)", placeholder: "e.g. 012180001234567890", banks: ["BBVA Mexico", "Banorte", "Citibanamex", "Santander Mexico"] }
 };
 
+const DUMMY_BANK_DATA = {
+    IN: { sender: "Aarav Patel",      receiver: "Priya Sharma",    acct: "50100423891045",              code: "HDFC0000123" },
+    US: { sender: "Michael Ross",     receiver: "Emily Carter",    acct: "987654321012",                code: "021000021" },
+    GB: { sender: "Oliver Bennett",   receiver: "Charlotte Evans", acct: "40127890",                    code: "20-00-00" },
+    EU: { sender: "Lukas Weber",      receiver: "Marie Laurent",   acct: "DE89370400440532013000",      code: "DEUTDEFF" },
+    DE: { sender: "Lukas Weber",      receiver: "Hannah Fischer",  acct: "DE89370400440532013000",      code: "DEUTDEFF" },
+    FR: { sender: "Lucas Martin",     receiver: "Claire Dubois",   acct: "FR7630006000011234567890189", code: "BNPAFRPP" },
+    BR: { sender: "Gabriel Silva",    receiver: "Ana Oliveira",    acct: "0012345678-9",                code: "60701190" },
+    AE: { sender: "Tariq Al-Mansoor", receiver: "Nadia Hassan",    acct: "AE070331234567890123456",     code: "EBILAEAD" },
+    SG: { sender: "Wei Jie Tan",      receiver: "Mei Ling Lim",    acct: "0039012345",                  code: "DBSSSGSG" },
+    AU: { sender: "Liam Wilson",      receiver: "Chloe Taylor",    acct: "06200012345678",              code: "062-000" },
+    CA: { sender: "Noah Tremblay",    receiver: "Sophia Roy",      acct: "003123456789",                code: "00003-003" },
+    JP: { sender: "Kenji Sato",       receiver: "Yuki Takahashi",  acct: "1234567",                     code: "BOTKJPJT" },
+    MX: { sender: "Mateo Garcia",     receiver: "Sofia Hernandez", acct: "012180001234567890",          code: "012180001234567890" }
+};
+
 function getBankProfile(code) {
     const c = (code || "US").toUpperCase();
     return COUNTRY_BANK_PROFILES[c] || {
@@ -319,6 +345,40 @@ function populateBankFields(countryCode, selectId, labelId, inputId) {
     sel.innerHTML = p.banks.map(b => `<option value="${b}">${b}</option>`).join("");
     lbl.innerText = p.codeLabel;
     inp.placeholder = p.placeholder;
+}
+
+function autofillDummyDetails() {
+    const srcCode = (document.getElementById("srcCountrySelect")?.value || "IN").toUpperCase();
+    const dstCode = (document.getElementById("dstCountrySelect")?.value || "US").toUpperCase();
+
+    const sData = DUMMY_BANK_DATA[srcCode] || {
+        sender: "Test Sender",
+        acct: `${srcCode}1000458921`,
+        code: `${srcCode}BKXXXX`
+    };
+    const dData = DUMMY_BANK_DATA[dstCode] || {
+        receiver: "Test Receiver",
+        acct: `${dstCode}2000784512`,
+        code: `${dstCode}BKXXXX`
+    };
+
+    const setVal = (selector, val) => {
+        const el = document.querySelector(selector);
+        if (el) el.value = val;
+    };
+
+    setVal('input[name="sender_name"]', sData.sender);
+    setVal('input[name="sender_account"]', sData.acct);
+    setVal('#senderCodeInput', sData.code);
+
+    setVal('input[name="receiver_name"]', dData.receiver);
+    setVal('input[name="receiver_account"]', dData.acct);
+    setVal('#receiverCodeInput', dData.code);
+
+    const sBank = document.getElementById("senderBankSelect");
+    const rBank = document.getElementById("receiverBankSelect");
+    if (sBank && sBank.options.length > 0 && sBank.selectedIndex < 0) sBank.selectedIndex = 0;
+    if (rBank && rBank.options.length > 0 && rBank.selectedIndex < 0) rBank.selectedIndex = 0;
 }
 
 function filterSelect(inputId, selectId) {
