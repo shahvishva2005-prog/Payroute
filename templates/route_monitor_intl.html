@@ -97,7 +97,6 @@
                         <span><i class="bi bi-info-circle me-1"></i>Hover node for details</span>
                     </div>
 
-                    <!-- Full 9-Node SVG Graph (viewBox fits Sender -> Receiver cleanly with no clipping) -->
                     <div class="border rounded-3 bg-white flex-grow-1 d-flex align-items-center justify-content-center p-2" style="min-height: 360px;">
                         <svg id="intlRouteSvg" viewBox="0 0 1060 460" style="width: 100%; height: auto;">
                             <defs>
@@ -239,4 +238,259 @@
                         </div>
                         <hr class="my-2">
                         <div class="d-flex justify-content-between py-1 mb-3">
-                            <span class="fw-bold text-dark
+                            <span class="fw-bold text-dark small">New Balance</span>
+                            <span class="fw-bold text-success">{{ wallet_currency }} {{ "{:,.2f}".format(new_balance_wallet) }}</span>
+                        </div>
+
+                        <div class="bg-light border rounded-3 p-2 mb-3 d-flex align-items-center justify-content-between gap-2">
+                            <code class="text-dark small mb-0" style="font-size: 0.7rem; word-break: break-word;" id="copyPathText">{{ _d.path_display }}</code>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 flex-shrink-0" onclick="copyRoutePath(this)">
+                                <i class="bi bi-clipboard"></i> Copy
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <a href="/checkout/international/comparison" class="btn btn-outline-dark btn-sm fw-semibold flex-grow-1">
+                            <i class="bi bi-bar-chart me-1"></i> Compare All
+                        </a>
+                        <a href="/checkout/international/gateway?method={{ method_tier | default('EXPRESS') }}" class="btn btn-primary btn-sm fw-semibold flex-grow-1">
+                            <i class="bi bi-box-arrow-up-right me-1"></i> Gateway
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Bottom Full-Width Routing Algorithm Comparison Table -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h6 class="fw-bold mb-0">
+                    Routing Algorithm Comparison (Evaluated on Same Graph &bull; {{ provider_data.provider_name }})
+                </h6>
+                <span class="badge bg-info-subtle text-primary border border-info-subtle px-3 py-1 fw-semibold">
+                    {{ src_currency }} / INR Scale
+                </span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light small">
+                        <tr>
+                            <th style="min-width: 170px;">Algorithm</th>
+                            <th style="min-width: 300px;">Computed Route Path</th>
+                            <th style="min-width: 150px;">Tariff ({{ src_currency }})</th>
+                            <th style="min-width: 120px;">Latency</th>
+                            <th style="min-width: 100px;">Hops</th>
+                            <th style="min-width: 130px;">Weighted Score</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for key, label, color_cls, a in _rows %}
+                        {% set _is_best = (a.weighted_score == _min_score) %}
+                        {% set _is_cheapest = (a.total_tariff_src == _min_tariff) %}
+                        {% set _is_fastest = (a.total_latency_sec == _min_latency) %}
+                        {% set _is_fewest = (a.hops == _min_hops) %}
+                        <tr class="{% if _is_best %}table-success{% endif %}" style="cursor: pointer;" onclick="selectAlgo('{{ key }}')">
+                            <td class="fw-bold small {{ color_cls }}">{{ label }}</td>
+                            <td class="font-monospace text-muted" style="font-size: 0.72rem;">{{ a.path_display }}</td>
+                            <td>
+                                <span class="fw-bold small {% if _is_cheapest %}text-success{% else %}text-dark{% endif %}">
+                                    {{ src_currency }} {{ "{:,.2f}".format(a.total_tariff_src) }}
+                                </span>
+                                {% if _is_cheapest %}
+                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.65rem;">Cheapest</span>
+                                {% endif %}
+                                <small class="text-muted d-block" style="font-size: 0.7rem;">₹{{ "{:,.1f}".format(a.total_tariff_inr) }} INR</small>
+                            </td>
+                            <td class="small">
+                                <span class="fw-semibold">{{ a.latency_display }}</span>
+                                {% if _is_fastest %}
+                                <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle ms-1" style="font-size: 0.65rem;">Fastest</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge rounded-pill {% if _is_best %}bg-success{% else %}bg-secondary{% endif %}" style="font-size: 0.68rem;">
+                                    {{ a.hops }} hops
+                                </span>
+                                {% if _is_fewest %}
+                                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size: 0.62rem;">Fewest</span>
+                                {% endif %}
+                            </td>
+                            <td class="small">
+                                <span class="fw-bold">{{ "%.4f" | format(a.weighted_score) }}</span>
+                                {% if _is_best %}
+                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.65rem;">Best</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const graphNodes = {{ provider_data.nodes | tojson }};
+const algoData = {
+    dijkstra: {
+        name: {{ _d.algorithm | tojson }},
+        path: {{ _d.path | tojson }},
+        pathDisplay: {{ _d.path_display | tojson }},
+        fee: "{{ src_currency }} {{ '{:,.2f}'.format(_d.total_tariff_src) }}",
+        latHops: "{{ _d.latency_display }} ({{ _d.hops }} hops)",
+        color: "#10b981",
+        nodeBg: "#ecfdf5",
+        textDark: "#065f46",
+        btnClass: "btn-success",
+        outlineClass: "btn-outline-success"
+    },
+    greedy: {
+        name: {{ _g.algorithm | tojson }},
+        path: {{ _g.path | tojson }},
+        pathDisplay: {{ _g.path_display | tojson }},
+        fee: "{{ src_currency }} {{ '{:,.2f}'.format(_g.total_tariff_src) }}",
+        latHops: "{{ _g.latency_display }} ({{ _g.hops }} hops)",
+        color: "#0d6efd",
+        nodeBg: "#eff6ff",
+        textDark: "#1d4ed8",
+        btnClass: "btn-primary",
+        outlineClass: "btn-outline-primary"
+    },
+    bfs: {
+        name: {{ _b.algorithm | tojson }},
+        path: {{ _b.path | tojson }},
+        pathDisplay: {{ _b.path_display | tojson }},
+        fee: "{{ src_currency }} {{ '{:,.2f}'.format(_b.total_tariff_src) }}",
+        latHops: "{{ _b.latency_display }} ({{ _b.hops }} hops)",
+        color: "#64748b",
+        nodeBg: "#f1f5f9",
+        textDark: "#334155",
+        btnClass: "btn-secondary",
+        outlineClass: "btn-outline-secondary"
+    }
+};
+
+let currentAlgo = "dijkstra";
+let animFrameId = null;
+
+function selectAlgo(key) {
+    currentAlgo = key;
+    const d = algoData[key];
+    if (!d) return;
+
+    ["dijkstra", "greedy", "bfs"].forEach(k => {
+        const b = document.getElementById(`btn-${k}`);
+        if (!b) return;
+        b.className = (k === key)
+            ? `btn ${algoData[k].btnClass} fw-semibold`
+            : `btn ${algoData[k].outlineClass} fw-semibold`;
+    });
+
+    document.getElementById("livePathText").innerText = d.pathDisplay;
+    document.getElementById("copyPathText").innerText = d.pathDisplay;
+    document.getElementById("rcptAlgo").innerText = d.name;
+    document.getElementById("rcptFee").innerText = d.fee;
+    document.getElementById("kpiActiveFee").innerText = d.fee;
+    document.getElementById("rcptLatHops").innerText = d.latHops;
+
+    const glow = document.querySelector("#activeGlow feDropShadow");
+    if (glow) glow.setAttribute("flood-color", d.color);
+
+    const activeEdges = new Set();
+    for (let i = 0; i < d.path.length - 1; i++) {
+        activeEdges.add(`${d.path[i]}__${d.path[i + 1]}`);
+    }
+    const activeNodes = new Set(d.path);
+
+    document.querySelectorAll("#intlRouteSvg .graph-edge").forEach(g => {
+        const edgeKey = `${g.getAttribute("data-from")}__${g.getAttribute("data-to")}`;
+        const line = g.querySelector("line");
+        const pill = g.querySelector(".edge-pill");
+        const pillRect = pill ? pill.querySelector("rect") : null;
+        const pillText = pill ? pill.querySelector("text") : null;
+        const isHit = activeEdges.has(edgeKey);
+        line.setAttribute("stroke", isHit ? d.color : "#cbd5e1");
+        line.setAttribute("stroke-width", isHit ? "4" : "1.8");
+        if (pill) pill.setAttribute("opacity", isHit ? "1" : "0");
+        if (pillRect) pillRect.setAttribute("stroke", d.color);
+        if (pillText) pillText.setAttribute("fill", d.textDark);
+    });
+
+    document.querySelectorAll("#intlRouteSvg .graph-node").forEach(g => {
+        const nid = g.getAttribute("data-id");
+        const circle = g.querySelector(".node-outer");
+        const codeTxt = g.querySelector(".node-code");
+        const isHit = activeNodes.has(nid);
+        circle.setAttribute("stroke", isHit ? d.color : "#cbd5e1");
+        circle.setAttribute("stroke-width", isHit ? "3.2" : "1.8");
+        circle.setAttribute("fill", isHit ? d.nodeBg : "#ffffff");
+        circle.setAttribute("filter", isHit ? "url(#activeGlow)" : "none");
+        codeTxt.setAttribute("fill", isHit ? d.textDark : "#64748b");
+    });
+
+    replayFlow();
+}
+
+function replayFlow() {
+    if (animFrameId) cancelAnimationFrame(animFrameId);
+    const d = algoData[currentAlgo];
+    const packet = document.getElementById("flowPacket");
+    if (!d || !d.path || d.path.length < 2 || !packet) return;
+
+    const coords = d.path.map(id => graphNodes[id]).filter(Boolean);
+    if (coords.length < 2) return;
+
+    packet.setAttribute("fill", d.color);
+    packet.setAttribute("visibility", "visible");
+
+    let seg = 0;
+    let startTime = null;
+    const segDuration = 650;
+
+    function step(ts) {
+        if (!startTime) startTime = ts;
+        const t = Math.min((ts - startTime) / segDuration, 1);
+        const a = coords[seg];
+        const b = coords[seg + 1];
+        packet.setAttribute("cx", a.x + (b.x - a.x) * t);
+        packet.setAttribute("cy", a.y + (b.y - a.y) * t);
+
+        if (t < 1) {
+            animFrameId = requestAnimationFrame(step);
+        } else {
+            seg++;
+            if (seg < coords.length - 1) {
+                startTime = ts;
+                animFrameId = requestAnimationFrame(step);
+            } else {
+                setTimeout(() => {
+                    if (currentAlgo === Object.keys(algoData).find(k => algoData[k] === d)) {
+                        seg = 0;
+                        startTime = null;
+                        animFrameId = requestAnimationFrame(step);
+                    }
+                }, 700);
+            }
+        }
+    }
+
+    animFrameId = requestAnimationFrame(step);
+}
+
+function copyRoutePath(btn) {
+    const txt = document.getElementById("copyPathText").innerText;
+    navigator.clipboard.writeText(txt).then(() => {
+        const old = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check2"></i> Copied';
+        setTimeout(() => { btn.innerHTML = old; }, 1500);
+    });
+}
+
+selectAlgo("dijkstra");
+</script>
+{% endblock %}
