@@ -229,5 +229,227 @@ def process_payment():
             session["last_src_country"] = src_country
             session["last_dst_country"] = dst_country
 
-            src_info = COUNTRY_MAP.get(src_country, {"code": src_country, "name": src_country, "currency": "INR", "flag": "🌐"})
-            dst_info = COUNTRY_MAP.get(dst_country, {"code": dst_country, "
+            src_info = COUNTRY_MAP.get(src_country, {
+                "code": src_country, "name": src_country, "currency": "INR", "flag": "🌐"
+            })
+            dst_info = COUNTRY_MAP.get(dst_country, {
+                "code": dst_country, "name": dst_country, "currency": "USD", "flag": "🌐"
+            })
+            src_currency = (request.form.get("source_currency") or src_info["currency"]).upper()
+            dst_currency = (request.form.get("destination_currency") or dst_info["currency"]).upper()
+            method_tier = (request.form.get("method_tier") or "EXPRESS").upper()
+            objective = (request.form.get("objective") or "balanced").lower()
+            selected_provider = (
+                request.form.get("provider_code")
+                or ("TRADITIONAL" if method_tier == "ECONOMY" else "WISE")
+            ).upper()
+            swift_standard = (request.form.get("swift_standard") or "ISO20022").upper()
+            charge_bearer = (request.form.get("charge_bearer") or "SHA").upper()
+
+            sender_name = request.form.get("sender_name", "Payer").strip()
+            sender_bank = request.form.get("sender_bank", "").strip()
+            sender_account = request.form.get("sender_account", "").strip()
+            sender_code = request.form.get("sender_code", "").strip()
+
+            receiver_name = request.form.get("receiver_name", "Payee").strip()
+            receiver_bank = request.form.get("receiver_bank", "").strip()
+            receiver_account = request.form.get("receiver_account", "").strip()
+            receiver_code = request.form.get("receiver_code", "").strip()
+
+            party_details = {
+                "sender_name": sender_name or "Payer",
+                "sender_bank": sender_bank or f"{src_info['name']} Origin Bank",
+                "sender_account_masked": mask_account(sender_account),
+                "sender_code": sender_code or "N/A",
+                "receiver_name": receiver_name or "Payee",
+                "receiver_bank": receiver_bank or f"{dst_info['name']} Partner Bank",
+                "receiver_account_masked": mask_account(receiver_account),
+                "receiver_code": receiver_code or "N/A",
+            }
+
+            w_tariff = float(request.form.get("weight_tariff", 0.45))
+            w_latency = float(request.form.get("weight_latency", 0.40))
+            w_hops = float(request.form.get("weight_hops", 0.15))
+            w_sum = (w_tariff + w_latency + w_hops) or 1.0
+            weights = {
+                "tariff": round(w_tariff / w_sum, 4),
+                "latency": round(w_latency / w_sum, 4),
+                "hops": round(w_hops / w_sum, 4),
+            }
+
+            engine = CrossBorderNetworkGraph(
+                src_code=src_country,
+                dst_code=dst_country,
+                amount=amount,
+                src_currency=src_currency,
+                dst_currency=dst_currency,
+                objective=objective,
+                weights=weights,
+                swift_standard=swift_standard,
+                charge_bearer=charge_bearer,
+                sender_bank=sender_bank,
+                receiver_bank=receiver_bank,
+            )
+            all_providers = engine.evaluate_all_providers()
+            chosen = all_providers.get(selected_provider) or all_providers["WISE"]
+
+            inr_per_src = 1.0 / get_fx_rate("INR", src_currency) if src_currency != "INR" else 1.0
+            sender_fee_src = chosen["sender_fee_src"]
+            total_deducted_src = round(amount + sender_fee_src, 2)
+            total_deducted_inr = round(total_deducted_src * inr_per_src, 2)
+
+            if session.get("custom_balance_enforced") and total_deducted_inr > current_balance:
+                log_transaction(
+                    round(amount * inr_per_src, 2),
+                    "REJECTED (Insufficient Cross-Border Liquidity)",
+                    f"{src_country} -> {dst_country}",
+                    0.0,
+                    0.0,
+                    "INTERNATIONAL",
+                )
+                return render_template(
+                    "route_monitor.html",
+                    status="FAILED",
+                    corridor="INTERNATIONAL",
+                    amount=amount,
+                    reason=(
+                        f"Insufficient Account Liquidity: Transfer + sender fee requires "
+                        f"₹{total_deducted_inr:,.2f} (INR equivalent), available balance is ₹{current_balance:,.2f}."
+                    ),
+                )
+
+            if total_deducted_inr > current_balance:
+                current_balance = round(total_deducted_inr + 5000000.0, 2)
+
+            new_balance_inr = round(current_balance - total_deducted_inr, 2)
+            session["user_balance"] = new_balance_inr
+
+            wallet_curr = get_wallet_currency()
+            prev_bal_wallet = round(current_balance * get_fx_rate("INR", wallet_curr), 2)
+            new_bal_wallet = round(new_balance_inr * get_fx_rate("INR", wallet_curr), 2)
+
+            dijk = chosen["algorithms"]["dijkstra"]
+            log_transaction(
+                amount=round(amount * inr_per_src, 2),
+                fraud_status=f"CLEARED ({chosen['provider_name']} • {src_country}➔{dst_country})",
+                chosen_route=dijk["path_display"],
+                total_fee=dijk["total_tariff_inr"],
+                latency_ms=dijk["total_latency_min"],
+                corridor="INTERNATIONAL",
+            )
+
+            session["intl_last_run"] = {
+                "src_country": src_info,
+                "dst_country": dst_info,
+                "amount": amount,
+                "src_currency": src_currency,
+                "dst_currency": dst_currency,
+                "method_tier": method_tier,
+                "objective": objective,
+                "weights": weights,
+                "selected_provider": selected_provider,
+                "providers": all_providers,
+                "party_details": party_details,
+                "prev_balance_wallet": prev_bal_wallet,
+                "new_balance_wallet": new_bal_wallet,
+                "wallet_currency": wallet_curr,
+            }
+
+            return render_template(
+                "route_monitor_intl.html",
+                status="SUCCESS",
+                corridor="INTERNATIONAL",
+                src_country=src_info,
+                dst_country=dst_info,
+                amount=amount,
+                src_currency=src_currency,
+                dst_currency=dst_currency,
+                method_tier=method_tier,
+                objective=objective,
+                selected_provider=selected_provider,
+                provider_data=chosen,
+                all_providers=all_providers,
+                party_details=party_details,
+                prev_balance_wallet=prev_bal_wallet,
+                new_balance_wallet=new_bal_wallet,
+                wallet_currency=wallet_curr,
+            )
+
+    except Exception as e:
+        return render_template(
+            "route_monitor.html",
+            status="FAILED",
+            corridor=corridor,
+            amount=0.0,
+            reason=f"Routing Engine Error: {str(e)}",
+        )
+
+    finally:
+        if conn:
+            conn.close()
+
+
+@app.route("/checkout/international/comparison")
+def checkout_international_comparison():
+    run_data = session.get("intl_last_run")
+    if not run_data:
+        engine = CrossBorderNetworkGraph("IN", "US", 50000.0, "INR", "USD", "balanced")
+        providers = engine.evaluate_all_providers()
+        run_data = {
+            "src_country": COUNTRY_MAP["IN"],
+            "dst_country": COUNTRY_MAP["US"],
+            "amount": 50000.0,
+            "src_currency": "INR",
+            "dst_currency": "USD",
+            "method_tier": "EXPRESS",
+            "objective": "balanced",
+            "weights": {"tariff": 0.45, "latency": 0.40, "hops": 0.15},
+            "selected_provider": "WISE",
+            "providers": providers,
+            "prev_balance_wallet": get_current_balance(),
+            "new_balance_wallet": get_current_balance(),
+            "wallet_currency": get_wallet_currency(),
+        }
+
+    providers = run_data["providers"]
+    supported_list = [p for p in providers.values() if p["supported"] and p["algorithms"]["dijkstra"]["success"]]
+
+    def find_winners(items, key_fn):
+        if not items:
+            return []
+        best_val = min(key_fn(x) for x in items)
+        return [x["provider_name"] for x in items if abs(key_fn(x) - best_val) < 1e-6]
+
+    cheapest = find_winners(supported_list, lambda p: p["algorithms"]["dijkstra"]["total_tariff_inr"])
+    fastest = find_winners(supported_list, lambda p: p["algorithms"]["dijkstra"]["total_latency_min"])
+    min_hops = find_winners(supported_list, lambda p: p["algorithms"]["dijkstra"]["hops"])
+    best_overall = find_winners(supported_list, lambda p: p["weighted_score"])
+
+    sel_p = providers.get(run_data["selected_provider"]) or supported_list[0]
+    algo_list = [a for a in sel_p["algorithms"].values() if a["success"]]
+    best_algo_val = min((a["weighted_score"] for a in algo_list), default=999.0)
+    best_algos = [a["algorithm"] for a in algo_list if abs(a["weighted_score"] - best_algo_val) < 1e-6]
+
+    summary_cards = {
+        "cheapest": ", ".join(cheapest) or "N/A",
+        "fastest": ", ".join(fastest) or "N/A",
+        "min_hops": ", ".join(min_hops) or "N/A",
+        "best_overall": ", ".join(best_overall) or "N/A",
+        "best_algorithm": ", ".join(best_algos) or "N/A",
+    }
+
+    return render_template(
+        "intl_comparison.html",
+        run=run_data,
+        providers=providers,
+        summary=summary_cards,
+    )
+
+
+@app.route("/audit_logs")
+def audit_logs():
+    return render_template("audit_logs.html", logs=get_recent_logs(30))
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
